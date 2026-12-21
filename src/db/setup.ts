@@ -1,9 +1,9 @@
 // One-time DB setup: npm run db:setup
-// Creates the database (if your MySQL user is allowed to) and the checkpoint tables.
+// Creates the database (if your MySQL user is allowed to) and all tables.
 import "dotenv/config";
 import mysql from "mysql2/promise";
-import { MySQLSaver } from "./mysqlSaver.js";
 import { databaseName, mysqlConfig } from "./mysqlConfig.js";
+import { openDb } from "./index.js";
 
 const url = process.env.MYSQL_URL;
 if (!url) {
@@ -24,10 +24,10 @@ try {
   await conn.end();
   console.log(`✓ Database "${dbName}" ready`);
 
-  const saver = MySQLSaver.fromUrl(url);
-  await saver.setup();
-  await saver.end();
-  console.log("✓ Tables ready: checkpoints, writes");
+  const db = await openDb(); // creates every table that is missing
+  const tables = await db.sql.all<Record<string, string>>("SHOW TABLES");
+  console.log(`✓ Tables ready: ${tables.map((t) => Object.values(t)[0]).join(", ")}`);
+  await db.close();
 } catch (e) {
   console.error("✗ MySQL setup failed:", e instanceof Error ? e.message : e);
   console.error("  Check that MySQL is running and the user/password in MYSQL_URL are correct.");

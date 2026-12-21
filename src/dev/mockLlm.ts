@@ -9,10 +9,10 @@ import type { AddressInfo } from "node:net";
  *  - tailor attempt 2 (prompt contains "REJECTED") -> clean draft
  *  - failTailorOnce -> first tailor call returns HTTP 400 (simulates a crash mid-run)
  */
-export type MockCounts = { resume: number; jd: number; tailor: number; failed: number };
+export type MockCounts = { resume: number; jd: number; tailor: number; failed: number; outreach: number };
 
 export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
-  const counts: MockCounts = { resume: 0, jd: 0, tailor: 0, failed: 0 };
+  const counts: MockCounts = { resume: 0, jd: 0, tailor: 0, failed: 0, outreach: 0 };
   let failNext = !!opts.failTailorOnce;
 
   const ok = (content: string) => JSON.stringify({
@@ -64,6 +64,13 @@ export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
             "Shipped React and Angular front-ends used by thousands of professionals",
             "Containerised services with Docker for repeatable deployments",
           ],
+        })));
+      }
+      if (system.includes("recruiter outreach emails")) {
+        counts.outreach++;
+        return res.end(ok(JSON.stringify({
+          subject: "Senior Full Stack Engineer role: AI search experience",
+          body: "Hi,\n\nI am a full stack engineer with 4 years of experience. I built AI search with LLM APIs and a RAG pipeline on Node.js, and shipped React and Angular front-ends.\n\nI would love to talk about the Senior Full Stack Engineer role.\n\nThanks",
         })));
       }
       res.statusCode = 404;

@@ -4,20 +4,24 @@ import http from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Command } from "@langchain/langgraph";
 import { buildGraph } from "../graph/graph.js";
+import { runSteps } from "../graph/runner.js";
+import { ReviewDecision } from "../graph/hitl.js";
 import { FIT_THRESHOLD, MAX_REVISIONS } from "../graph/nodes.js";
 import { usage } from "../llm/client.js";
-import { createCheckpointer } from "../db/checkpointer.js";
+import { openDb } from "../db/index.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_UPLOAD = 6 * 1024 * 1024; // 6 MB JSON body (resume as base64)
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS = path.resolve("data", "uploads");
 
-const db = await createCheckpointer();
-const graph = buildGraph(db.saver);
+const db = await openDb();
+const graph = buildGraph(db);
 
 type RunBody = { sample?: boolean; resumeName?: string; resumeBase64?: string; jdText?: string };
+type Send = (o: unknown) => void;
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -52,40 +56,55 @@ async function prepareInputs(body: RunBody, id: string) {
   return { resumePath, jdPath };
 }
 
-async function handleRun(req: http.IncomingMessage, res: http.ServerResponse) {
-  res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-cache" });
-  const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
-
-  const id = `ui-${Date.now()}`;
-  const config = { configurable: { thread_id: id } };
+/** Stream a run (new or resumed) to the browser until it finishes or pauses for approval. */
+async function streamRun(input: unknown, threadId: string, send: Send) {
   const before = { ...usage };
   const t0 = Date.now();
+  for await (const ev of runSteps(graph, input, { configurable: { thread_id: threadId } })) {
+    if (ev.type === "node" || ev.type === "next") send(ev);
+    if (ev.type === "interrupt") send({ type: "interrupt", threadId, request: ev.value });
+    if (ev.type === "done") {
+      send({
+        type: "done",
+        report: ev.values.report,
+        application: ev.values.application,
+        usage: { calls: usage.calls - before.calls, prompt: usage.prompt - before.prompt, completion: usage.completion - before.completion },
+        seconds: (Date.now() - t0) / 1000,
+      });
+    }
+  }
+}
 
+function ndjson(res: http.ServerResponse): Send {
+  res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-cache" });
+  return (o) => res.write(JSON.stringify(o) + "\n");
+}
+
+async function handleRun(req: http.IncomingMessage, res: http.ServerResponse) {
+  const send = ndjson(res);
+  const id = `ui-${Date.now()}`;
   try {
     const body = JSON.parse(await readBody(req)) as RunBody;
     const input = await prepareInputs(body, id);
     send({ type: "start", threadId: id, threshold: FIT_THRESHOLD, maxRevisions: MAX_REVISIONS, input });
     send({ type: "next", nodes: ["load_inputs"] });
+    await streamRun(input, id, send);
+  } catch (e) {
+    send({ type: "error", message: e instanceof Error ? e.message : String(e) });
+  }
+  res.end();
+}
 
-    for await (const update of await graph.stream(input, { ...config, streamMode: "updates" })) {
-      for (const [node, out] of Object.entries(update as Record<string, unknown>)) {
-        send({ type: "node", node, out, ms: Date.now() - t0 });
-      }
-      const snap = await graph.getState(config);
-      send({ type: "next", nodes: snap.next });
-    }
-
-    const final = (await graph.getState(config)).values;
-    send({
-      type: "done",
-      report: final.report,
-      usage: {
-        calls: usage.calls - before.calls,
-        prompt: usage.prompt - before.prompt,
-        completion: usage.completion - before.completion,
-      },
-      seconds: (Date.now() - t0) / 1000,
-    });
+// The human's decision from the approval card resumes the paused run.
+async function handleResume(req: http.IncomingMessage, res: http.ServerResponse) {
+  const send = ndjson(res);
+  try {
+    const body = JSON.parse(await readBody(req)) as { threadId?: string; decision?: unknown };
+    if (!body.threadId || !/^ui-\d+$/.test(body.threadId)) throw new Error("Invalid threadId");
+    const decision = ReviewDecision.parse(body.decision);
+    const snap = await graph.getState({ configurable: { thread_id: body.threadId } });
+    if (!snap.next.includes("human_review")) throw new Error("This run is not waiting for approval");
+    await streamRun(new Command({ resume: decision }), body.threadId, send);
   } catch (e) {
     send({ type: "error", message: e instanceof Error ? e.message : String(e) });
   }
@@ -100,12 +119,17 @@ http
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         return res.end(html);
       }
+      if (req.method === "GET" && req.url === "/api/applications") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify(await db.store.listApplications(50)));
+      }
       if (req.method === "POST" && req.url === "/api/run") return await handleRun(req, res);
+      if (req.method === "POST" && req.url === "/api/resume") return await handleResume(req, res);
       res.writeHead(404).end("Not found");
     } catch (e) {
       res.writeHead(500).end(String(e));
     }
   })
   .listen(PORT, () => {
-    console.log(`\nCareer Copilot UI running at  http://localhost:${PORT}  (checkpoints: ${db.kind})\n`);
+    console.log(`\nCareer Copilot UI running at  http://localhost:${PORT}  (db: ${db.kind})\n`);
   });

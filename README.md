@@ -8,10 +8,22 @@ Built phase by phase to learn agentic AI properly.
 |---|---|---|
 | 1. Raw agent loop | ✅ | Tool calling without a framework, guardrails, tracing |
 | 2. LangGraph | ✅ | State machine, conditional routing, critic loop, SQLite checkpointing, crash-resume |
-| 3. Human-in-the-loop + actions | ⏳ | Approval with `interrupt()`, Gmail drafts, tracker DB |
+| 3. Human-in-the-loop + actions | ✅ | Approval with `interrupt()`, outreach email, Gmail compose link, applications tracker in MySQL |
 | 4. Memory + RAG | ⏳ | Embedding-based skill matching, preferences memory |
 | 5. Evals + observability | ⏳ | Eval set, LLM-as-judge, Langfuse, cost tracking |
 | 6. MCP + UI + deploy | ⏳ | MCP server, Next.js streaming UI, Docker on OCI |
+
+## Phase 3: human-in-the-loop
+
+After the critic passes, the agent drafts a recruiter email, then **pauses** (`interrupt()`) and saves its state.
+You approve, edit or reject (CLI prompt or the approval card in the UI). Only then does it save the application
+to the tracker and prepare a Gmail compose link. **The agent never sends email itself.**
+
+```bash
+npm run agent              # pauses and asks you in the terminal
+npm run agent -- --yes     # auto-approve (no pause)
+npm run apps               # show the applications tracker
+```
 
 ## Phase 2: the graph
 

@@ -32,7 +32,7 @@ export function scoreNode(s: State): Partial<State> {
 
 // ---------- Router: decide where to go after scoring ----------
 export const routeAfterScore = (s: State) =>
-  s.fit!.score >= FIT_THRESHOLD ? "tailor_resume" : "build_report";
+  s.fit!.score >= FIT_THRESHOLD ? "tailor_resume" : "save_application";
 
 // ---------- Node 3: LLM tailors the resume (the creative step) ----------
 const DraftSchema = z.object({
@@ -71,9 +71,9 @@ export function criticNode(s: State): Partial<State> {
 
 // ---------- Router: the CRITIC LOOP (bounded!) ----------
 export const routeAfterCritic = (s: State) => {
-  if (s.critique!.ok) return "build_report";
+  if (s.critique!.ok) return "draft_outreach";
   if (s.attempts < MAX_REVISIONS) return "tailor_resume"; // loop back with feedback
-  return "build_report"; // give up safely, report shows the warning
+  return "save_application"; // give up safely: saved as needs_manual_review, report shows the warning
 };
 
 // ---------- Node 5: final report (plain code, no LLM = no extra cost) ----------
@@ -98,6 +98,14 @@ export function reportNode(s: State): Partial<State> {
     } else {
       lines.push(`\n_Verified by critic after ${s.attempts} attempt(s): no unsupported skill claims._`);
     }
+  }
+  if (s.review) {
+    lines.push(`\n## Outreach email (${s.review.action === "approve" ? "approved by you" : "rejected by you"})`,
+      `**Subject:** ${s.review.subject}`, "", ...s.review.body.split("\n"));
+  }
+  if (s.application) {
+    lines.push(`\n**Tracker:** application #${s.application.id}, status ${s.application.status}`);
+    if (s.application.gmailLink) lines.push(`**Send it yourself:** ${s.application.gmailLink}`);
   }
   return { report: lines.join("\n"), log: ["build_report: done"] };
 }

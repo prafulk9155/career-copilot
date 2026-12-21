@@ -40,6 +40,17 @@
   .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
   .b-ai { background: var(--ai-bg); color: var(--ai); }
   .b-code { background: var(--code-bg); color: var(--code); }
+  .b-you { background: var(--warn-bg); color: var(--warn); }
+  .approve { display: none; margin: 10px 0 0 36px; }
+  .approve.show { display: block; }
+  .approve input, .approve textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; background: var(--bg); color: var(--text); margin-bottom: 8px; }
+  .approve textarea { min-height: 150px; }
+  .approve .row { display: flex; gap: 8px; }
+  .approve .row button { flex: 1; }
+  .approve button.ok { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
+  table.apps { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.apps th, table.apps td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.apps th { color: var(--muted); font-weight: 600; }
 
   .flow { display: flex; flex-direction: column; gap: 0; }
   .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; transition: border-color .3s, opacity .3s; }
@@ -105,6 +116,7 @@
     <div class="legend">
       <span><span class="badge b-ai">AI (Groq)</span> = LLM call (uses tokens)</span>
       <span><span class="badge b-code">Code</span> = plain code (free)</span>
+      <span><span class="badge b-you">You</span> = the agent waits for your decision</span>
     </div>
   </section>
 
@@ -145,12 +157,39 @@
       <div class="arrow">↓</div>
 
       <div class="decision" id="d-critic">
-        <b>Decision 2:</b> <span class="d-text">Did the Critic pass the draft? Yes: go to the Report. No, with attempts left: back to the Writer (the agent loop).</span>
+        <b>Decision 2:</b> <span class="d-text">Did the Critic pass the draft? Yes: write the outreach email. No, with attempts left: back to the Writer (the agent loop).</span>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-draft_outreach">
+        <div class="step-head"><span class="num">5</span><span class="step-title">Outreach writer: draft recruiter email</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">The LLM writes a short email to the recruiter, based only on the verified bullets.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-human_review">
+        <div class="step-head"><span class="num">6</span><span class="step-title">Human review: you approve</span><span class="badge b-you">You</span><span class="status">waiting</span></div>
+        <p class="explain">The agent pauses here (LangGraph <code>interrupt()</code>) and saves its state to the database. Nothing happens until you approve, edit or reject. The agent never sends email by itself.</p>
+        <div class="approve" id="approve">
+          <input id="ap-subject" aria-label="Email subject">
+          <textarea id="ap-body" aria-label="Email body"></textarea>
+          <input id="ap-email" type="email" placeholder="Recruiter email (optional, used for the Gmail link)" aria-label="Recruiter email">
+          <div class="row"><button class="ok" id="ap-approve">Approve</button><button id="ap-reject">Reject</button></div>
+        </div>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-save_application">
+        <div class="step-head"><span class="num">7</span><span class="step-title">Tracker: save the application</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Saves the job, score and your decision to the applications table in MySQL. If you approved and gave a recruiter email, it prepares a Gmail compose link so you can send it yourself.</p>
+        <div class="out"></div>
       </div>
       <div class="arrow">↓</div>
 
       <div class="step waiting" id="s-build_report">
-        <div class="step-head"><span class="num">5</span><span class="step-title">Report: final result</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <div class="step-head"><span class="num">8</span><span class="step-title">Report: final result</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
         <p class="explain">Combines the results of all steps into the final report. Plain code, no LLM cost.</p>
         <div class="out"></div>
       </div>
@@ -160,11 +199,17 @@
       <div id="report-body"></div>
       <div class="stats" id="stats"></div>
     </div>
+
+    <div class="panel" style="margin-top:20px">
+      <h3 style="margin:0 0 8px;font-size:16px">Application tracker</h3>
+      <div id="apps" class="hint">Loading…</div>
+    </div>
   </section>
 </main>
 
 <script>
-const NODES = ["load_inputs", "score_fit", "tailor_resume", "critic", "build_report"];
+const NODES = ["load_inputs", "score_fit", "tailor_resume", "critic", "draft_outreach", "human_review", "save_application", "build_report"];
+let currentThread = null;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const chips = (xs, cls = "") => `<div class="chips">${(xs || []).map((x) => `<span class="chip ${cls}">${esc(x)}</span>`).join("") || '<span class="chip">none</span>'}</div>`;
@@ -182,9 +227,10 @@ function setStatus(node, status, label) {
 function reset() {
   NODES.forEach((n) => { setStatus(n, "waiting", "waiting"); $("#s-" + n + " .out").innerHTML = ""; });
   $("#d-score .d-text").textContent = "Is the score at or above the threshold? Yes: go to the Writer. No: skip to the Report.";
-  $("#d-critic .d-text").textContent = "Did the Critic pass the draft? Yes: go to the Report. No, with attempts left: back to the Writer (the agent loop).";
+  $("#d-critic .d-text").textContent = "Did the Critic pass the draft? Yes: write the outreach email. No, with attempts left: back to the Writer (the agent loop).";
   document.querySelectorAll(".decision").forEach((d) => d.classList.remove("active"));
   $("#report").hidden = true;
+  $("#approve").classList.remove("show");
   $("#err").textContent = "";
 }
 
@@ -220,7 +266,7 @@ function renderNode(node, out) {
     $(".d-text", d).textContent = f.score >= threshold
       ? `Score ${f.score} ≥ ${threshold}, so the run goes to the Writer.`
       : `Score ${f.score} < ${threshold}, so the Writer and Critic are skipped and the run goes straight to the Report.`;
-    if (f.score < threshold) { setStatus("tailor_resume", "skipped", "skipped"); setStatus("critic", "skipped", "skipped"); }
+    if (f.score < threshold) ["tailor_resume", "critic", "draft_outreach", "human_review"].forEach((n) => setStatus(n, "skipped", "skipped"));
   }
   if (node === "tailor_resume") {
     const d = out.draft;
@@ -243,7 +289,23 @@ function renderNode(node, out) {
       ? "The Critic passed the draft, so the run goes to the Report."
       : (n < maxRevisions
         ? `The Critic rejected the draft, so it goes back to the Writer with feedback (attempt ${n + 1}). This is the agent loop.`
-        : `The Critic rejected the draft again and no attempts are left (${maxRevisions}). The report will include a warning.`);
+        : `The Critic rejected the draft again and no attempts are left (${maxRevisions}). Saved as "needs manual review"; no email is drafted.`);
+    if (!c.ok && n >= maxRevisions) ["draft_outreach", "human_review"].forEach((x) => setStatus(x, "skipped", "skipped"));
+  }
+  if (node === "draft_outreach") {
+    box.innerHTML = `<div><b>Subject:</b> ${esc(out.outreach.subject)}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(out.outreach.body)}</div>`;
+    setStatus(node, "done", "done ✓");
+  }
+  if (node === "human_review") {
+    $("#approve").classList.remove("show");
+    box.innerHTML = `<div>You chose: <b>${esc(out.review.action)}</b></div>`;
+    setStatus(node, "done", out.review.action === "approve" ? "approved ✓" : "rejected");
+  }
+  if (node === "save_application") {
+    const a = out.application;
+    box.innerHTML = `<div>Saved as application <b>#${a.id}</b>, status <span class="chip">${esc(a.status)}</span></div>` +
+      (a.gmailLink ? `<div style="margin-top:6px"><a href="${esc(a.gmailLink)}" target="_blank" rel="noopener">Open in Gmail and send it yourself →</a></div>` : "");
+    setStatus(node, "done", "done ✓");
   }
   if (node === "build_report") setStatus(node, "done", "done ✓");
 }
@@ -254,6 +316,7 @@ function renderReport(md) {
     if (line.startsWith("# ")) return `<h3>${l.slice(2)}</h3>`;
     if (line.startsWith("## ")) return `<h4>${l.slice(3)}</h4>`;
     if (line.startsWith("- ")) return `<ul><li>${l.slice(2)}</li></ul>`;
+    if (line.startsWith("**Send it yourself:**")) return "";
     if (line.startsWith("&gt; ")) return `<div class="warnbox">${l.slice(5)}</div>`;
     return l ? `<div>${l}</div>` : "";
   }).join("");
@@ -281,9 +344,28 @@ async function run(sample) {
     body = { resumeName: file.name, resumeBase64: await fileToBase64(file), jdText: jd };
   }
 
+  await post("/api/run", body);
+}
+
+function showApproval(req) {
+  setStatus("human_review", "running", "waiting for you ⏸");
+  $("#ap-subject").value = req.subject;
+  $("#ap-body").value = req.body;
+  $("#approve").classList.add("show");
+  $("#approve").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function decide(action) {
+  const decision = { action, subject: $("#ap-subject").value, body: $("#ap-body").value, hrEmail: $("#ap-email").value.trim() };
+  $("#ap-approve").disabled = $("#ap-reject").disabled = true;
+  await post("/api/resume", { threadId: currentThread, decision });
+  $("#ap-approve").disabled = $("#ap-reject").disabled = false;
+}
+
+async function post(url, body) {
   $("#run").disabled = $("#sample").disabled = true;
   try {
-    const res = await fetch("/api/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
@@ -296,12 +378,14 @@ async function run(sample) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         if (!line.trim()) continue;
         const ev = JSON.parse(line);
-        if (ev.type === "start") { threshold = ev.threshold; maxRevisions = ev.maxRevisions; }
-        if (ev.type === "next") (ev.nodes || []).forEach((n) => setStatus(n, "running", n === "tailor_resume" || n === "load_inputs" ? "LLM working…" : "running…"));
+        if (ev.type === "start") { threshold = ev.threshold; maxRevisions = ev.maxRevisions; currentThread = ev.threadId; }
+        if (ev.type === "next") (ev.nodes || []).forEach((n) => { if (n !== "human_review") setStatus(n, "running", ["tailor_resume", "load_inputs", "draft_outreach"].includes(n) ? "LLM working…" : "running…"); });
         if (ev.type === "node") renderNode(ev.node, ev.out || {});
+        if (ev.type === "interrupt") { currentThread = ev.threadId; showApproval(ev.request); }
         if (ev.type === "done") {
           renderReport(ev.report || "");
           $("#stats").textContent = `LLM calls: ${ev.usage.calls} · tokens in/out: ${ev.usage.prompt}/${ev.usage.completion} · time: ${ev.seconds.toFixed(1)}s`;
+          loadApps();
         }
         if (ev.type === "error") {
           $("#err").textContent = "Error: " + ev.message;
@@ -316,6 +400,19 @@ async function run(sample) {
   }
 }
 
+async function loadApps() {
+  try {
+    const rows = await (await fetch("/api/applications")).json();
+    $("#apps").innerHTML = rows.length
+      ? `<table class="apps"><thead><tr><th>#</th><th>Job</th><th>Score</th><th>Status</th><th>Recruiter</th></tr></thead><tbody>${rows.map((r) =>
+          `<tr><td>${r.id}</td><td>${esc(r.job_title)}${r.company ? " @ " + esc(r.company) : ""}</td><td>${r.score}</td><td><span class="chip">${esc(r.status)}</span></td><td>${esc(r.hr_email || "")}</td></tr>`).join("")}</tbody></table>`
+      : "No applications yet.";
+  } catch { $("#apps").textContent = "Could not load applications."; }
+}
+
+$("#ap-approve").addEventListener("click", () => decide("approve"));
+$("#ap-reject").addEventListener("click", () => decide("reject"));
+loadApps();
 $("#run").addEventListener("click", () => run(false));
 $("#sample").addEventListener("click", () => run(true));
 </script>

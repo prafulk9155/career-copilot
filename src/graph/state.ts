@@ -5,6 +5,9 @@ import type { FitResult } from "../tools/scoreFit.js";
 
 export type Draft = { summary: string; bullets: string[] };
 export type Critique = { ok: boolean; issues: string[] };
+export type Outreach = { subject: string; body: string };
+export type Review = { action: "approve" | "reject"; subject: string; body: string; hrEmail: string | null };
+export type SavedApplication = { id: number; status: string; gmailLink: string | null };
 
 // "last write wins" reducer for plain fields
 const last = <T>(init: () => T) => Annotation<T>({ reducer: (_old, next) => next, default: init });
@@ -24,6 +27,10 @@ export const CopilotState = Annotation.Root({
   draft: last<Draft | null>(() => null),
   critique: last<Critique | null>(() => null),
   attempts: last<number>(() => 0),
+  outreach: last<Outreach | null>(() => null),
+  review: last<Review | null>(() => null),
+  application: last<SavedApplication | null>(() => null),
+  autoApprove: last<boolean>(() => false), // evals/tests: skip the human pause
   report: last<string>(() => ""),
   // append-only reducer: every node adds a log line, nothing is overwritten
   log: Annotation<string[]>({ reducer: (a, b) => a.concat(b), default: () => [] }),

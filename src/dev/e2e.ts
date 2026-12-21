@@ -17,10 +17,11 @@ process.env.LLM_MODEL = "mock";
 process.env.FIT_THRESHOLD = "60";
 
 const { buildGraph } = await import("../graph/graph.js");
-const { createCheckpointer } = await import("../db/checkpointer.js");
-const db = await createCheckpointer();
-console.log(`checkpointer: ${db.kind}`);
-const graph = buildGraph(db.saver);
+const { openDb } = await import("../db/index.js");
+const { Command } = await import("@langchain/langgraph");
+const db = await openDb();
+console.log(`db: ${db.kind}`);
+const graph = buildGraph(db);
 const threadId = `e2e-${Date.now()}`;
 const config = { configurable: { thread_id: threadId } };
 const input = { resumePath: "data/resume.txt", jdPath: "data/jds/1.txt" };
@@ -32,10 +33,26 @@ assert.deepEqual(snap.next, ["tailor_resume"], "checkpoint should point at the f
 assert.ok(snap.values.fit, "score saved before the crash");
 console.log("✓ crash mid-run: state checkpointed, next =", snap.next);
 
-// --- Run 2: resume the SAME thread with input = null ---
+// --- Run 2: resume the SAME thread with input = null -> runs until the human pause ---
 await graph.invoke(null, config);
 snap = await graph.getState(config);
+assert.deepEqual(snap.next, ["human_review"], "graph must pause for human approval");
+const pending = snap.tasks.flatMap((t) => t.interrupts ?? []);
+assert.equal((pending[0].value as { kind: string }).kind, "approve_outreach");
+assert.equal(mock.counts.outreach, 1);
+console.log("✓ paused at human_review with the drafted email (interrupt)");
+
+// --- Run 3: the human approves with an edited subject + recruiter email ---
+await graph.invoke(new Command({ resume: { action: "approve", subject: "Edited subject", hrEmail: "hr@acme.test" } }), config);
+snap = await graph.getState(config);
 const s = snap.values;
+assert.equal(mock.counts.outreach, 1, "outreach LLM NOT called again on resume");
+assert.equal(s.review!.subject, "Edited subject", "human edit wins");
+assert.equal(s.application!.status, "approved");
+assert.ok(s.application!.gmailLink!.startsWith("https://mail.google.com/mail/?"));
+const apps = await db.store.listApplications(5);
+assert.ok(apps.some((a) => a.thread_id === threadId && a.status === "approved" && a.hr_email === "hr@acme.test"));
+console.log("✓ approved: saved to applications tracker with Gmail compose link");
 
 assert.equal(mock.counts.resume, 1, "resume NOT re-parsed after resume (saved tokens)");
 assert.equal(mock.counts.jd, 1, "JD NOT re-analysed after resume");
@@ -49,13 +66,29 @@ assert.ok(!s.draft!.bullets.join(" ").toLowerCase().includes("postgresql"));
 assert.match(s.report, /Verified by critic after 2 attempt/);
 console.log("✓ critic loop: hallucinated 'postgresql' rejected, fixed on attempt 2");
 
+// --- Reject path on a second run (auto-approve off, human says no) ---
+const t2 = { configurable: { thread_id: `${threadId}-b` } };
+await graph.invoke(input, t2);
+assert.deepEqual((await graph.getState(t2)).next, ["human_review"]);
+await graph.invoke(new Command({ resume: { action: "reject" } }), t2);
+const s2 = (await graph.getState(t2)).values;
+assert.equal(s2.application!.status, "rejected_by_user");
+assert.equal(s2.application!.gmailLink, null);
+console.log("✓ rejected: saved as rejected_by_user, no Gmail link");
+
+// --- Bad resume value is refused (input from outside is validated) ---
+const t3 = { configurable: { thread_id: `${threadId}-c` } };
+await graph.invoke(input, t3);
+await assert.rejects(graph.invoke(new Command({ resume: { action: "send_now" } }), t3));
+console.log("✓ invalid human decision rejected by zod");
+
 console.log("\n--- node log ---\n" + s.log.join("\n"));
 console.log("\n--- report ---\n" + s.report);
 
 // history: one checkpoint per step, newest first
 let count = 0;
 for await (const _ of db.saver.list(config)) count++;
-assert.ok(count >= 8, `expected >= 8 checkpoints, got ${count}`);
+assert.ok(count >= 10, `expected >= 10 checkpoints, got ${count}`);
 console.log(`✓ ${count} checkpoints saved for this run`);
 
 await db.saver.deleteThread(threadId);
