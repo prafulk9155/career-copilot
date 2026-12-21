@@ -1,5 +1,5 @@
 import { END, START, StateGraph } from "@langchain/langgraph";
-import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
+import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 import { CopilotState } from "./state.js";
 import {
   criticNode, loadInputs, reportNode, routeAfterCritic, routeAfterScore, scoreNode, tailorNode,
@@ -12,10 +12,9 @@ import {
                                                      build_report <--PASS------+--+
   build_report -> END
 */
-export function buildGraph(dbPath = "checkpoints.sqlite") {
-  // Every node's output is checkpointed to SQLite -> runs survive crashes and can be resumed.
-  // (Phase 6 swaps this for a Postgres checkpointer on the server.)
-  const checkpointer = SqliteSaver.fromConnString(dbPath);
+export function buildGraph(checkpointer: BaseCheckpointSaver) {
+  // Every node's output is checkpointed (MySQL by default, see src/db/checkpointer.ts)
+  // -> runs survive crashes and can be resumed.
 
   return new StateGraph(CopilotState)
     .addNode("load_inputs", loadInputs)

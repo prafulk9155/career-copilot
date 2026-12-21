@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import { startMockLlm } from "./mockLlm.js";
 
+// Uses MySQL when MYSQL_URL is set (e.g. npm run test:e2e:mysql), otherwise a temp SQLite file.
 const DB = "traces/e2e-checkpoints.sqlite";
 mkdirSync("traces", { recursive: true });
 rmSync(DB, { force: true });
+if (!process.env.MYSQL_URL) process.env.CHECKPOINT_DB = DB;
 
 const mock = await startMockLlm({ failTailorOnce: true });
 // env BEFORE importing the LLM client (it reads env at import time)
@@ -15,8 +17,12 @@ process.env.LLM_MODEL = "mock";
 process.env.FIT_THRESHOLD = "60";
 
 const { buildGraph } = await import("../graph/graph.js");
-const graph = buildGraph(DB);
-const config = { configurable: { thread_id: "e2e-1" } };
+const { createCheckpointer } = await import("../db/checkpointer.js");
+const db = await createCheckpointer();
+console.log(`checkpointer: ${db.kind}`);
+const graph = buildGraph(db.saver);
+const threadId = `e2e-${Date.now()}`;
+const config = { configurable: { thread_id: threadId } };
 const input = { resumePath: "data/resume.txt", jdPath: "data/jds/1.txt" };
 
 // --- Run 1: crashes inside tailor_resume (mock returns HTTP 400) ---
@@ -46,5 +52,16 @@ console.log("✓ critic loop: hallucinated 'postgresql' rejected, fixed on attem
 console.log("\n--- node log ---\n" + s.log.join("\n"));
 console.log("\n--- report ---\n" + s.report);
 
+// history: one checkpoint per step, newest first
+let count = 0;
+for await (const _ of db.saver.list(config)) count++;
+assert.ok(count >= 8, `expected >= 8 checkpoints, got ${count}`);
+console.log(`✓ ${count} checkpoints saved for this run`);
+
+await db.saver.deleteThread(threadId);
+assert.equal(await db.saver.getTuple(config), undefined);
+console.log("✓ deleteThread removed the run");
+
+await db.close();
 await mock.close();
-console.log("\nAll Phase 2 e2e tests passed.");
+console.log(`\nAll Phase 2 e2e tests passed (${db.kind}).`);

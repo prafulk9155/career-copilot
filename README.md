@@ -25,7 +25,7 @@ build_report -> END                                                             
 - `load_inputs`, `score_fit`, `build_report`: **workflow** steps (order is known, no LLM decides it)
 - `tailor_resume`: the only creative LLM step
 - `critic`: **deterministic** verifier, rejects any draft that claims a missing skill, and loops back with feedback (bounded)
-- Every node is checkpointed to SQLite, so a crashed run resumes without redoing finished nodes
+- Every node is checkpointed to MySQL (custom saver), so a crashed run resumes without redoing finished nodes
 
 ### Live UI (step-by-step dekhne ke liye)
 ```bash
@@ -34,6 +34,18 @@ npm run ui        # then open http://localhost:3000
 Upload your resume (.pdf/.txt), paste a JD, and watch every node run live with an explanation:
 Reader (LLM) -> Scorer (code) -> decision -> Writer (LLM) <-> Critic (code) loop -> Report.
 The server streams LangGraph `updates` to the browser as NDJSON. Uploads are saved in `data/uploads/` (git-ignored).
+
+### Database: MySQL
+Every step of every run is saved to MySQL, so runs can be resumed after a crash.
+LangGraph has no official MySQL checkpointer, so this project implements one
+(`src/db/mysqlSaver.ts`, ported from the official SQLite saver; works on MySQL 8+ and MariaDB 10.5+).
+
+```bash
+# in .env
+MYSQL_URL=mysql://root:your_password@localhost:3306/career_copilot
+npm run db:setup      # creates the database and tables (checkpoints, writes)
+```
+Without `MYSQL_URL`, the app falls back to a local SQLite file so you can still try it.
 
 ### Setup (Groq free tier)
 1. Get a free key at https://console.groq.com/keys

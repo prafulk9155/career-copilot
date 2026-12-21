@@ -7,13 +7,15 @@ import { fileURLToPath } from "node:url";
 import { buildGraph } from "../graph/graph.js";
 import { FIT_THRESHOLD, MAX_REVISIONS } from "../graph/nodes.js";
 import { usage } from "../llm/client.js";
+import { createCheckpointer } from "../db/checkpointer.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_UPLOAD = 6 * 1024 * 1024; // 6 MB JSON body (resume as base64)
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS = path.resolve("data", "uploads");
 
-const graph = buildGraph(process.env.CHECKPOINT_DB ?? "checkpoints.sqlite");
+const db = await createCheckpointer();
+const graph = buildGraph(db.saver);
 
 type RunBody = { sample?: boolean; resumeName?: string; resumeBase64?: string; jdText?: string };
 
@@ -105,5 +107,5 @@ http
     }
   })
   .listen(PORT, () => {
-    console.log(`\nCareer Copilot UI running at  http://localhost:${PORT}\n`);
+    console.log(`\nCareer Copilot UI running at  http://localhost:${PORT}  (checkpoints: ${db.kind})\n`);
   });
