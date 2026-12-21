@@ -27,6 +27,14 @@ build_report -> END                                                             
 - `critic`: **deterministic** verifier, rejects any draft that claims a missing skill, and loops back with feedback (bounded)
 - Every node is checkpointed to SQLite, so a crashed run resumes without redoing finished nodes
 
+### Live UI (step-by-step dekhne ke liye)
+```bash
+npm run ui        # then open http://localhost:3000
+```
+Upload your resume (.pdf/.txt), paste a JD, and watch every node run live with an explanation:
+Reader (AI) -> Calculator (code) -> decision -> Writer (AI) <-> Checker (code) loop -> Report.
+The server streams LangGraph `updates` to the browser as NDJSON. Uploads are saved in `data/uploads/` (git-ignored).
+
 ### Setup (Groq free tier)
 1. Get a free key at https://console.groq.com/keys
 2. `cp .env.example .env` and paste it into `LLM_API_KEY`

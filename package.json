@@ -10,7 +10,8 @@
     "test:e2e": "tsx src/dev/e2e.ts",
     "test": "npm run -s test:tools && npm run -s test:e2e",
     "typecheck": "tsc --noEmit",
-    "check:llm": "tsx src/dev/checkLlm.ts"
+    "check:llm": "tsx src/dev/checkLlm.ts",
+    "ui": "tsx src/server/server.ts"
   },
   "dependencies": {
     "@langchain/core": "^1.5.6",

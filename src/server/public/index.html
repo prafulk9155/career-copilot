@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Career Copilot — Agent ko live dekho</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1f1f1d; --muted: #6b6b66; --line: #e4e3de;
+    --ai: #5b4fd6; --ai-bg: #efedfd; --code: #0f7a5c; --code-bg: #e3f4ee;
+    --run: #1f6fd1; --ok: #2f7d1e; --bad: #b3261e; --warn-bg: #fdf3dd; --warn: #7a4e06;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #1f1f1e; --text: #ececea; --muted: #a3a39d; --line: #33332f;
+      --ai: #aea6f5; --ai-bg: #2b2750; --code: #6fd3b1; --code-bg: #173a30;
+      --run: #7fb2f0; --ok: #8fcf6f; --bad: #f19a93; --warn-bg: #3a2c10; --warn: #f2c66d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 20px 24px 8px; max-width: 1200px; margin: auto; }
+  h1 { font-size: 22px; margin: 0; font-weight: 600; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; padding: 16px 24px 40px; max-width: 1200px; margin: auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .sticky { position: sticky; top: 16px; align-self: start; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 14px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+  input[type=file] { width: 100%; font-size: 14px; }
+  textarea { width: 100%; min-height: 180px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; font-size: 13px; background: var(--bg); color: var(--text); }
+  button { font: inherit; border-radius: 8px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button.primary { background: var(--text); color: var(--bg); border-color: var(--text); width: 100%; font-weight: 600; margin-top: 16px; }
+  button.link { border: none; background: none; color: var(--run); padding: 6px 0; text-decoration: underline; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .err { color: var(--bad); font-size: 14px; margin-top: 10px; min-height: 1em; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 14px; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .b-ai { background: var(--ai-bg); color: var(--ai); }
+  .b-code { background: var(--code-bg); color: var(--code); }
+
+  .flow { display: flex; flex-direction: column; gap: 0; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; transition: border-color .3s, opacity .3s; }
+  .step.waiting { opacity: .55; }
+  .step.running { border-color: var(--run); box-shadow: 0 0 0 3px color-mix(in srgb, var(--run) 18%, transparent); opacity: 1; }
+  .step.done { border-color: color-mix(in srgb, var(--ok) 60%, var(--line)); opacity: 1; }
+  .step.skipped { opacity: .4; border-style: dashed; }
+  .step-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--bg); border: 1px solid var(--line); }
+  .step-title { font-weight: 600; font-size: 16px; }
+  .status { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .running .status { color: var(--run); }
+  .done .status { color: var(--ok); }
+  .explain { color: var(--muted); font-size: 14px; margin: 6px 0 0 36px; }
+  .out { margin: 10px 0 0 36px; font-size: 14px; }
+  .out:empty { display: none; }
+  .arrow { text-align: center; color: var(--muted); font-size: 18px; line-height: 1; padding: 6px 0; }
+  .decision { border: 1px dashed var(--line); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; background: transparent; }
+  .decision b { font-weight: 600; }
+  .decision.active { border-color: var(--run); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+  .chip.ok { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); color: var(--ok); }
+  .chip.bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); color: var(--bad); }
+  .score { font-size: 28px; font-weight: 700; }
+  .meter { height: 8px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; margin: 6px 0; position: relative; }
+  .meter > span { display: block; height: 100%; background: var(--ok); width: 0; transition: width .8s; }
+  .meter > i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+  .attempt { border-left: 3px solid var(--line); padding: 4px 0 4px 10px; margin: 8px 0; }
+  .attempt.fail { border-color: var(--bad); }
+  .attempt.pass { border-color: var(--ok); }
+  .attempt ul { margin: 4px 0; padding-left: 18px; }
+  .warnbox { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 6px; }
+  #report { margin-top: 20px; }
+  #report h3 { margin: 0 0 6px; font-size: 18px; }
+  #report h4 { margin: 14px 0 4px; font-size: 15px; }
+  #report ul { margin: 4px 0; padding-left: 20px; }
+  .stats { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 2px 10px; font-size: 14px; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Career Copilot: agent ko live kaam karte dekho</h1>
+  <p>Resume aur JD do, phir har step ek-ek karke chalta dikhega, saath mein uska matlab bhi.</p>
+</header>
+
+<main>
+  <section class="panel sticky" aria-label="Input">
+    <label for="resume">1. Apna resume (.pdf ya .txt)</label>
+    <input id="resume" type="file" accept=".pdf,.txt">
+    <p class="hint">PDF aisi ho jismein text select ho sake (scanned photo nahi).</p>
+
+    <label for="jd">2. Job description (JD) paste karo</label>
+    <textarea id="jd" placeholder="LinkedIn / Naukri se poori JD copy karke yahan paste karo..."></textarea>
+
+    <button class="primary" id="run">Agent chalao</button>
+    <button class="link" id="sample">Ya pehle sample resume + sample JD se try karo</button>
+    <div class="err" id="err" aria-live="polite"></div>
+
+    <div class="legend">
+      <span><span class="badge b-ai">AI (Groq)</span> = LLM call, token kharch</span>
+      <span><span class="badge b-code">Code</span> = normal code, free</span>
+    </div>
+  </section>
+
+  <section aria-label="Agent steps">
+    <div class="flow" id="flow">
+
+      <div class="step waiting" id="s-load_inputs">
+        <div class="step-head"><span class="num">1</span><span class="step-title">Reader: resume aur JD padhna</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">AI aapka resume padh kar skills, experience aur roles nikaalta hai. Saath hi JD padh kar "zaroori skills" aur "nice-to-have skills" alag karta hai. Dono kaam ek saath (parallel) hote hain, isliye 2 LLM calls.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-score_fit">
+        <div class="step-head"><span class="num">2</span><span class="step-title">Calculator: score nikaalna</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Yahan koi AI nahi. Simple code dono lists milata hai: zaroori skills = 80 marks, nice-to-have = 20 marks, aur experience kam ho to penalty. Har baar same input par same score aata hai.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="decision" id="d-score">
+        <b>Manager ka faisla #1:</b> <span class="d-text">Score threshold se upar hai? Haan to Writer ke paas, nahi to seedha Report.</span>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-tailor_resume">
+        <div class="step-head"><span class="num">3</span><span class="step-title">Writer: resume points dobara likhna</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">AI is job ke hisaab se aapka summary aur 3-5 bullet points likhta hai. Rule: sirf woh skills use karo jo resume mein hain. Agar Checker ne pichla draft reject kiya, to uski galtiyan bhi AI ko bataayi jaati hain.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-critic">
+        <div class="step-head"><span class="num">4</span><span class="step-title">Checker: jhooth pakadna</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Code check karta hai ki Writer ne koi aisi skill to nahi likh di jo aapke paas nahi hai (yeh sabse khatarnak galti hai). Jhooth mila to draft wapas Writer ko jaata hai, max kuch baar.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="decision" id="d-critic">
+        <b>Manager ka faisla #2:</b> <span class="d-text">Checker PASS? Haan to Report. FAIL aur attempts bache hain to wapas Writer (yahi "agent loop" hai).</span>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-build_report">
+        <div class="step-head"><span class="num">5</span><span class="step-title">Report: final result</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Sab steps ka result jod kar final report banti hai. Koi AI nahi, isliye koi extra kharch nahi.</p>
+        <div class="out"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="report" hidden>
+      <div id="report-body"></div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const NODES = ["load_inputs", "score_fit", "tailor_resume", "critic", "build_report"];
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const chips = (xs, cls = "") => `<div class="chips">${(xs || []).map((x) => `<span class="chip ${cls}">${esc(x)}</span>`).join("") || '<span class="chip">kuch nahi</span>'}</div>`;
+
+let threshold = 60, maxRevisions = 2;
+
+function setStatus(node, status, label) {
+  const el = $("#s-" + node);
+  if (!el) return;
+  el.classList.remove("waiting", "running", "done", "skipped");
+  el.classList.add(status);
+  $(".status", el).textContent = label || status;
+}
+
+function reset() {
+  NODES.forEach((n) => { setStatus(n, "waiting", "waiting"); $("#s-" + n + " .out").innerHTML = ""; });
+  $("#d-score .d-text").textContent = "Score threshold se upar hai? Haan to Writer ke paas, nahi to seedha Report.";
+  $("#d-critic .d-text").textContent = 'Checker PASS? Haan to Report. FAIL aur attempts bache hain to wapas Writer (yahi "agent loop" hai).';
+  document.querySelectorAll(".decision").forEach((d) => d.classList.remove("active"));
+  $("#report").hidden = true;
+  $("#err").textContent = "";
+}
+
+function renderNode(node, out) {
+  const box = $("#s-" + node + " .out");
+  if (node === "load_inputs") {
+    const r = out.resume, j = out.jd;
+    box.innerHTML = `
+      <div class="kv">
+        <div>Resume skills</div><div>${chips(r.skills)}</div>
+        <div>Experience</div><div>${esc(r.yearsExperience ?? "pata nahi")} saal</div>
+        <div>Job</div><div>${esc(j.title)}${j.company ? " @ " + esc(j.company) : ""} (${esc(j.seniority)})</div>
+        <div>JD zaroori</div><div>${chips(j.required)}</div>
+        <div>JD nice-to-have</div><div>${chips(j.niceToHave)}</div>
+        <div>JD experience</div><div>${esc(j.yearsRequired ?? "nahi likha")} saal</div>
+      </div>`;
+    setStatus(node, "done", "done ✓");
+  }
+  if (node === "score_fit") {
+    const f = out.fit;
+    box.innerHTML = `
+      <div><span class="score">${f.score}</span>/100 &nbsp;<span class="chip">${esc(f.verdict)}</span></div>
+      <div class="meter" aria-hidden="true"><span style="width:${f.score}%"></span><i style="left:${threshold}%"></i></div>
+      <div class="hint">Bar par khadi line = threshold (${threshold})</div>
+      <div class="kv" style="margin-top:8px">
+        <div>Match hui</div><div>${chips(f.matched, "ok")}</div>
+        <div>Missing</div><div>${chips(f.missing, "bad")}</div>
+        <div>Nice-to-have match</div><div>${chips(f.niceMatched, "ok")}</div>
+        <div>Experience penalty</div><div>${f.expPenalty ? "-" + f.expPenalty : "nahi"}</div>
+      </div>`;
+    setStatus(node, "done", "done ✓");
+    const d = $("#d-score"); d.classList.add("active");
+    $(".d-text", d).textContent = f.score >= threshold
+      ? `Score ${f.score} ≥ ${threshold}, isliye file Writer ke paas gayi.`
+      : `Score ${f.score} < ${threshold}, isliye Writer aur Checker skip. File seedha Report par gayi.`;
+    if (f.score < threshold) { setStatus("tailor_resume", "skipped", "skip"); setStatus("critic", "skipped", "skip"); }
+  }
+  if (node === "tailor_resume") {
+    const d = out.draft;
+    box.insertAdjacentHTML("beforeend", `
+      <div class="attempt"><b>Attempt ${out.attempts}</b>
+        <div>${esc(d.summary)}</div>
+        <ul>${d.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
+      </div>`);
+    setStatus(node, "done", `done ✓ (attempt ${out.attempts})`);
+  }
+  if (node === "critic") {
+    const c = out.critique;
+    const n = box.querySelectorAll(".attempt").length + 1;
+    box.insertAdjacentHTML("beforeend", c.ok
+      ? `<div class="attempt pass"><b>Check ${n}: PASS ✓</b><div>Koi jhoothi skill nahi mili.</div></div>`
+      : `<div class="attempt fail"><b>Check ${n}: FAIL ✗</b><ul>${c.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`);
+    setStatus(node, "done", c.ok ? "PASS ✓" : "FAIL ✗");
+    const d = $("#d-critic"); d.classList.add("active");
+    $(".d-text", d).textContent = c.ok
+      ? "Checker ne PASS kiya, isliye file Report par gayi."
+      : (n < maxRevisions
+        ? `Checker ne FAIL kiya, isliye file galtiyon ke saath wapas Writer ko gayi (attempt ${n + 1}). Yahi agent loop hai.`
+        : `Checker ne phir FAIL kiya, par attempts khatam (${maxRevisions}). Report mein warning aayegi.`);
+  }
+  if (node === "build_report") setStatus(node, "done", "done ✓");
+}
+
+function renderReport(md) {
+  const html = md.split("\n").map((line) => {
+    let l = esc(line).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/_(.+?)_/g, "<i>$1</i>");
+    if (line.startsWith("# ")) return `<h3>${l.slice(2)}</h3>`;
+    if (line.startsWith("## ")) return `<h4>${l.slice(3)}</h4>`;
+    if (line.startsWith("- ")) return `<ul><li>${l.slice(2)}</li></ul>`;
+    if (line.startsWith("&gt; ")) return `<div class="warnbox">${l.slice(5)}</div>`;
+    return l ? `<div>${l}</div>` : "";
+  }).join("");
+  $("#report-body").innerHTML = html;
+  $("#report").hidden = false;
+}
+
+const fileToBase64 = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(",")[1]);
+  r.onerror = reject;
+  r.readAsDataURL(file);
+});
+
+async function run(sample) {
+  reset();
+  let body;
+  if (sample) body = { sample: true };
+  else {
+    const file = $("#resume").files[0];
+    const jd = $("#jd").value.trim();
+    if (!file) { $("#err").textContent = "Pehle resume file chuno."; return; }
+    if (jd.length < 50) { $("#err").textContent = "JD paste karo (kam se kam 50 characters)."; return; }
+    if (file.size > 4 * 1024 * 1024) { $("#err").textContent = "File 4 MB se badi hai."; return; }
+    body = { resumeName: file.name, resumeBase64: await fileToBase64(file), jdText: jd };
+  }
+
+  $("#run").disabled = $("#sample").disabled = true;
+  try {
+    const res = await fetch("/api/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === "start") { threshold = ev.threshold; maxRevisions = ev.maxRevisions; }
+        if (ev.type === "next") (ev.nodes || []).forEach((n) => setStatus(n, "running", n === "tailor_resume" || n === "load_inputs" ? "AI soch raha hai…" : "chal raha hai…"));
+        if (ev.type === "node") renderNode(ev.node, ev.out || {});
+        if (ev.type === "done") {
+          renderReport(ev.report || "");
+          $("#stats").textContent = `LLM calls: ${ev.usage.calls} · tokens in/out: ${ev.usage.prompt}/${ev.usage.completion} · time: ${ev.seconds.toFixed(1)}s`;
+        }
+        if (ev.type === "error") {
+          $("#err").textContent = "Error: " + ev.message;
+          NODES.forEach((n) => { const el = $("#s-" + n); if (el.classList.contains("running")) setStatus(n, "waiting", "ruk gaya ✗"); });
+        }
+      }
+    }
+  } catch (e) {
+    $("#err").textContent = "Server se connect nahi hua. Terminal mein `npm run ui` chal raha hai?";
+  } finally {
+    $("#run").disabled = $("#sample").disabled = false;
+  }
+}
+
+$("#run").addEventListener("click", () => run(false));
+$("#sample").addEventListener("click", () => run(true));
+</script>
+</body>
+</html>
