@@ -5,6 +5,7 @@ import { safePath } from "./safePath.js";
 import { readText } from "./readText.js";
 import { toolDefs } from "./index.js";
 import { critique } from "../graph/critic.js";
+import { hasSkill, normSkill } from "./skills.js";
 
 const r = scoreFit({
   resumeSkills: ["JS", "ReactJS", "Node", "MongoDB", "Docker"],
@@ -36,5 +37,13 @@ assert.equal(bad.issues.length, 1); // postgresql flagged; "go" must NOT match i
 const good = critique({ summary: "Engineer", bullets: ["a", "b", "c"] }, ["react"], ["postgresql"]);
 assert.equal(good.ok, true);
 console.log("critic OK:", bad.issues);
+
+const rs = new Set(["llm apis", "javascript", "ci/cd", "aws lambda"].map(normSkill));
+assert.ok(hasSkill(rs, "LLM"), "llm apis covers llm");
+assert.ok(hasSkill(rs, "CICD"), "cicd alias");
+assert.ok(hasSkill(rs, "aws"), "aws lambda covers aws");
+assert.ok(!hasSkill(rs, "java"), "javascript must NOT cover java");
+assert.ok(!hasSkill(new Set(["llm"]), "llm apis"), "one-directional");
+console.log("hasSkill OK");
 
 console.log("\nAll self-tests passed.");
