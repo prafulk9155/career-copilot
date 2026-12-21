@@ -1,6 +1,6 @@
 {
   "name": "career-copilot",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,13 +16,17 @@
     "apps": "tsx src/db/apps.ts",
     "prefs": "tsx src/db/prefs.ts",
     "eval": "tsx src/evals/run.ts",
-    "traces": "tsx src/llm/traces.ts"
+    "traces": "tsx src/llm/traces.ts",
+    "mcp": "tsx src/mcp/server.ts",
+    "test:mcp": "tsx src/dev/mcpTest.ts",
+    "eval:mock": "tsx src/dev/evalMock.ts"
   },
   "dependencies": {
     "@langchain/core": "^1.5.6",
     "@langchain/langgraph": "^1.8.1",
     "@langchain/langgraph-checkpoint": "^1.2.3",
     "@langchain/langgraph-checkpoint-sqlite": "^1.1.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "better-sqlite3": "^13.2.0",
     "dotenv": "^18.0.10",
     "mysql2": "^3.27.0",

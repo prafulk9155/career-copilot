@@ -20,9 +20,17 @@ if (!/^[A-Za-z0-9_]+$/.test(dbName)) {
 try {
   // connect WITHOUT a database first, so we can create it
   const conn = await mysql.createConnection(mysqlConfig(url, { withDatabase: false }));
-  await conn.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
-  await conn.end();
-  console.log(`✓ Database "${dbName}" ready`);
+  try {
+    await conn.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    console.log(`✓ Database "${dbName}" ready`);
+  } catch (e) {
+    // A user limited to one database (e.g. created by Docker's MYSQL_USER) may not create databases: fine if it exists.
+    const code = (e as { code?: string }).code;
+    if (code !== "ER_DBACCESS_DENIED_ERROR" && code !== "ER_ACCESS_DENIED_ERROR") throw e;
+    console.log(`• No permission to create databases; using existing "${dbName}"`);
+  } finally {
+    await conn.end();
+  }
 
   const db = await openDb(); // creates every table that is missing
   const tables = await db.sql.all<Record<string, string>>("SHOW TABLES");
