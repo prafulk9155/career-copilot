@@ -27,6 +27,14 @@ build_report -> END                                                             
 - `critic`: **deterministic** verifier, rejects any draft that claims a missing skill, and loops back with feedback (bounded)
 - Every node is checkpointed to SQLite, so a crashed run resumes without redoing finished nodes
 
+### Setup (Groq free tier)
+1. Get a free key at https://console.groq.com/keys
+2. `cp .env.example .env` and paste it into `LLM_API_KEY`
+3. `npm run check:llm` checks the key, lists models and tests tool calling
+
+Any OpenAI-compatible provider (Cerebras, OpenAI, Ollama) works by changing `LLM_BASE_URL` and `LLM_MODEL`.
+Free-tier 429 rate limits are retried automatically with backoff.
+
 ```bash
 npm run agent                                   # Phase 2 graph (default)
 npm run agent -- --resume-thread run-123        # resume a crashed/stopped run
