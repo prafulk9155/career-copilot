@@ -1,6 +1,49 @@
-# Career Copilot — Phase 1 (raw agent loop)
+# Career Copilot
 
-An AI agent that reads your resume and a job description, then scores your fit.
+An AI job-application agent that reads your resume and a job description, scores your fit,
+and drafts a tailored resume that is **verified to contain no skill you don't have**.
+Built phase by phase to learn agentic AI properly.
+
+| Phase | Status | What it adds |
+|---|---|---|
+| 1. Raw agent loop | ✅ | Tool calling without a framework, guardrails, tracing |
+| 2. LangGraph | ✅ | State machine, conditional routing, critic loop, SQLite checkpointing, crash-resume |
+| 3. Human-in-the-loop + actions | ⏳ | Approval with `interrupt()`, Gmail drafts, tracker DB |
+| 4. Memory + RAG | ⏳ | Embedding-based skill matching, preferences memory |
+| 5. Evals + observability | ⏳ | Eval set, LLM-as-judge, Langfuse, cost tracking |
+| 6. MCP + UI + deploy | ⏳ | MCP server, Next.js streaming UI, Docker on OCI |
+
+## Phase 2: the graph
+
+```
+START -> load_inputs -> score_fit --(score >= FIT_THRESHOLD)--> tailor_resume -> critic
+                                   \--(below)--> build_report                     |   ^
+                                                     ^------- PASS ---------------+   | FAIL and attempts < MAX_REVISIONS
+build_report -> END                                                                    +---
+```
+
+- `load_inputs`, `score_fit`, `build_report`: **workflow** steps (order is known, no LLM decides it)
+- `tailor_resume`: the only creative LLM step
+- `critic`: **deterministic** verifier, rejects any draft that claims a missing skill, and loops back with feedback (bounded)
+- Every node is checkpointed to SQLite, so a crashed run resumes without redoing finished nodes
+
+### Setup (Groq free tier)
+1. Get a free key at https://console.groq.com/keys
+2. `cp .env.example .env` and paste it into `LLM_API_KEY`
+3. `npm run check:llm` checks the key, lists models and tests tool calling
+
+Any OpenAI-compatible provider (Cerebras, OpenAI, Ollama) works by changing `LLM_BASE_URL` and `LLM_MODEL`.
+Free-tier 429 rate limits are retried automatically with backoff.
+
+```bash
+npm run agent                                   # Phase 2 graph (default)
+npm run agent -- --resume-thread run-123        # resume a crashed/stopped run
+npm run agent:loop                              # Phase 1 raw loop, for comparison
+npm test                                        # unit + e2e tests, NO API key needed (mock LLM)
+```
+
+# Phase 1 (raw agent loop)
+
 Phase 1 deliberately uses **no agent framework**, so you see exactly how an agent works.
 
 ## Run
@@ -9,8 +52,8 @@ Phase 1 deliberately uses **no agent framework**, so you see exactly how an agen
 npm install
 cp .env.example .env        # add your provider URL, key, model (must support tool calling)
 npm run test:tools          # offline tests, no API key needed
-npm run agent               # uses data/resume.txt + data/jds/1.txt
-npm run agent -- --resume data/my_resume.pdf --jd data/jds/2.txt
+npm run agent:loop          # Phase 1 loop: data/resume.txt + data/jds/1.txt
+npm run agent:loop -- --resume data/my_resume.pdf --jd data/jds/2.txt
 ```
 
 Every run writes a step-by-step trace to `traces/<run>.jsonl`.
@@ -38,5 +81,4 @@ src/
 
 ## Known limitations (fixed in later phases)
 - Skill matching is alias-based ("llm apis" != "llm") -> Phase 4 embeddings
-- No persistent state / resume after crash -> Phase 2 LangGraph checkpointer
 - No evals -> Phase 5

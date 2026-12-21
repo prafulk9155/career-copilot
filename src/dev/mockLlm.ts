@@ -1,0 +1,81 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+
+/**
+ * A fake OpenAI-compatible server for tests. No API key, no cost, 100% repeatable.
+ * Scripted behaviour:
+ *  - resume / JD extraction -> fixed JSON
+ *  - tailor attempt 1 -> HALLUCINATES "postgresql" (so the critic must reject it)
+ *  - tailor attempt 2 (prompt contains "REJECTED") -> clean draft
+ *  - failTailorOnce -> first tailor call returns HTTP 400 (simulates a crash mid-run)
+ */
+export type MockCounts = { resume: number; jd: number; tailor: number; failed: number };
+
+export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
+  const counts: MockCounts = { resume: 0, jd: 0, tailor: 0, failed: 0 };
+  let failNext = !!opts.failTailorOnce;
+
+  const ok = (content: string) => JSON.stringify({
+    id: "mock", object: "chat.completion", created: 0, model: "mock",
+    choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }],
+    usage: { prompt_tokens: 100, completion_tokens: 50 },
+  });
+
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const { messages } = JSON.parse(body) as { messages: { role: string; content: string }[] };
+      const system = messages[0]?.content ?? "";
+      const user = messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
+      res.setHeader("content-type", "application/json");
+
+      if (system.includes("extract facts from resumes")) {
+        counts.resume++;
+        return res.end(ok('{"skills":["JS","TypeScript","Angular","ReactJS","Node","MongoDB","Docker","RAG","LLM APIs","Git"],"yearsExperience":4,"recentRoles":["Full Stack Engineer","Project Engineer"]}'));
+      }
+      if (system.includes("analyze job descriptions")) {
+        counts.jd++;
+        return res.end(ok('{"title":"Senior Full Stack Engineer","company":"Acme Labs","seniority":"senior","required":["javascript","typescript","react","node.js","postgresql","llm apis","git"],"niceToHave":["rag","langgraph","docker","kubernetes"],"yearsRequired":5}'));
+      }
+      if (system.includes("honest resume writer")) {
+        if (failNext) {
+          failNext = false;
+          counts.failed++;
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ error: { message: "simulated provider failure" } }));
+        }
+        counts.tailor++;
+        if (!user.includes("REJECTED")) {
+          return res.end(ok(JSON.stringify({
+            summary: "Full stack engineer with 4 years building AI search features.",
+            bullets: [
+              "Built AI search with LLM APIs and a RAG pipeline on Node.js services",
+              "Designed PostgreSQL schemas for high-traffic platforms", // <- hallucination
+              "Shipped React and Angular front-ends used by thousands of professionals",
+            ],
+          })));
+        }
+        return res.end(ok(JSON.stringify({
+          summary: "Full stack engineer with 4 years building AI search features.",
+          bullets: [
+            "Built AI search with LLM APIs and a RAG pipeline on Node.js services",
+            "Designed MongoDB data models for document-level AI features",
+            "Shipped React and Angular front-ends used by thousands of professionals",
+            "Containerised services with Docker for repeatable deployments",
+          ],
+        })));
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: { message: "mock: unknown prompt" } }));
+    });
+  });
+
+  await new Promise<void>((r) => server.listen(0, r));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    counts,
+    close: () => new Promise<void>((r) => server.close(() => r())),
+  };
+}
