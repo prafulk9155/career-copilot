@@ -15,6 +15,7 @@ import {
   type PendingWrite,
   type SerializerProtocol,
 } from "@langchain/langgraph-checkpoint";
+import { mysqlConfig } from "./mysqlConfig.js";
 
 /**
  * LangGraph checkpointer backed by MySQL (there is no official one; Postgres and SQLite exist).
@@ -55,7 +56,7 @@ export class MySQLSaver extends BaseCheckpointSaver {
 
   /** e.g. mysql://user:password@localhost:3306/career_copilot */
   static fromUrl(url: string): MySQLSaver {
-    return new MySQLSaver(mysql.createPool({ uri: url, connectionLimit: 5, supportBigNumbers: true }));
+    return new MySQLSaver(mysql.createPool({ ...mysqlConfig(url), connectionLimit: 5 }));
   }
 
   async setup(): Promise<void> {

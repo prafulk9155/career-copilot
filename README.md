@@ -47,6 +47,9 @@ npm run db:setup      # creates the database and tables (checkpoints, writes)
 ```
 Without `MYSQL_URL`, the app falls back to a local SQLite file so you can still try it.
 
+MySQL 8 login (`caching_sha2_password`): on `localhost` the client is allowed to fetch the server's
+public key automatically. For a remote database set `MYSQL_SSL=true` so the connection uses TLS.
+
 ### Setup (Groq free tier)
 1. Get a free key at https://console.groq.com/keys
 2. `cp .env.example .env` and paste it into `LLM_API_KEY`
