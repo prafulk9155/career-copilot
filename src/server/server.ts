@@ -37,10 +37,10 @@ async function prepareInputs(body: RunBody, id: string) {
 
   if (!body.resumeBase64 || !body.resumeName) throw new Error("Resume file missing");
   const jd = (body.jdText ?? "").trim();
-  if (jd.length < 50) throw new Error("JD bahut chhoti hai — poora job description paste karo");
+  if (jd.length < 50) throw new Error("The job description is too short. Paste the full text.");
 
   const ext = path.extname(body.resumeName).toLowerCase();
-  if (![".pdf", ".txt"].includes(ext)) throw new Error("Sirf .pdf ya .txt resume chalega");
+  if (![".pdf", ".txt"].includes(ext)) throw new Error("Only .pdf or .txt resumes are supported");
 
   await mkdir(UPLOADS, { recursive: true });
   const resumePath = path.join("data", "uploads", `${id}-resume${ext}`);
@@ -105,5 +105,5 @@ http
     }
   })
   .listen(PORT, () => {
-    console.log(`\nCareer Copilot UI chal raha hai:  http://localhost:${PORT}\n`);
+    console.log(`\nCareer Copilot UI running at  http://localhost:${PORT}\n`);
   });

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Career Copilot — Agent ko live dekho</title>
+<title>Career Copilot — Watch the agent live</title>
 <style>
   :root {
     --bg: #f7f7f5; --card: #ffffff; --text: #1f1f1d; --muted: #6b6b66; --line: #e4e3de;
@@ -85,26 +85,26 @@
 </head>
 <body>
 <header>
-  <h1>Career Copilot: agent ko live kaam karte dekho</h1>
-  <p>Resume aur JD do, phir har step ek-ek karke chalta dikhega, saath mein uska matlab bhi.</p>
+  <h1>Career Copilot: watch the agent work, step by step</h1>
+  <p>Upload a resume and paste a job description. Each step of the agent runs live, with an explanation of what it does.</p>
 </header>
 
 <main>
   <section class="panel sticky" aria-label="Input">
-    <label for="resume">1. Apna resume (.pdf ya .txt)</label>
+    <label for="resume">1. Your resume (.pdf or .txt)</label>
     <input id="resume" type="file" accept=".pdf,.txt">
-    <p class="hint">PDF aisi ho jismein text select ho sake (scanned photo nahi).</p>
+    <p class="hint">Use a PDF with selectable text (not a scanned image).</p>
 
-    <label for="jd">2. Job description (JD) paste karo</label>
-    <textarea id="jd" placeholder="LinkedIn / Naukri se poori JD copy karke yahan paste karo..."></textarea>
+    <label for="jd">2. Paste the job description</label>
+    <textarea id="jd" placeholder="Copy the full job description from LinkedIn, Naukri or a careers page and paste it here..."></textarea>
 
-    <button class="primary" id="run">Agent chalao</button>
-    <button class="link" id="sample">Ya pehle sample resume + sample JD se try karo</button>
+    <button class="primary" id="run">Run agent</button>
+    <button class="link" id="sample">Or try it first with the sample resume and job</button>
     <div class="err" id="err" aria-live="polite"></div>
 
     <div class="legend">
-      <span><span class="badge b-ai">AI (Groq)</span> = LLM call, token kharch</span>
-      <span><span class="badge b-code">Code</span> = normal code, free</span>
+      <span><span class="badge b-ai">AI (Groq)</span> = LLM call (uses tokens)</span>
+      <span><span class="badge b-code">Code</span> = plain code (free)</span>
     </div>
   </section>
 
@@ -112,46 +112,46 @@
     <div class="flow" id="flow">
 
       <div class="step waiting" id="s-load_inputs">
-        <div class="step-head"><span class="num">1</span><span class="step-title">Reader: resume aur JD padhna</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
-        <p class="explain">AI aapka resume padh kar skills, experience aur roles nikaalta hai. Saath hi JD padh kar "zaroori skills" aur "nice-to-have skills" alag karta hai. Dono kaam ek saath (parallel) hote hain, isliye 2 LLM calls.</p>
+        <div class="step-head"><span class="num">1</span><span class="step-title">Reader: parse resume and job</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">The LLM extracts skills, years of experience and recent roles from the resume, and splits the job description into required and nice-to-have skills. Both run in parallel: 2 LLM calls.</p>
         <div class="out"></div>
       </div>
       <div class="arrow">↓</div>
 
       <div class="step waiting" id="s-score_fit">
-        <div class="step-head"><span class="num">2</span><span class="step-title">Calculator: score nikaalna</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
-        <p class="explain">Yahan koi AI nahi. Simple code dono lists milata hai: zaroori skills = 80 marks, nice-to-have = 20 marks, aur experience kam ho to penalty. Har baar same input par same score aata hai.</p>
+        <div class="step-head"><span class="num">2</span><span class="step-title">Scorer: calculate fit</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">No LLM here. Deterministic code compares the two skill lists: required skills are worth 80 points, nice-to-have 20, minus a penalty for missing years of experience. The same input always gives the same score.</p>
         <div class="out"></div>
       </div>
       <div class="arrow">↓</div>
 
       <div class="decision" id="d-score">
-        <b>Manager ka faisla #1:</b> <span class="d-text">Score threshold se upar hai? Haan to Writer ke paas, nahi to seedha Report.</span>
+        <b>Decision 1:</b> <span class="d-text">Is the score at or above the threshold? Yes: go to the Writer. No: skip to the Report.</span>
       </div>
       <div class="arrow">↓</div>
 
       <div class="step waiting" id="s-tailor_resume">
-        <div class="step-head"><span class="num">3</span><span class="step-title">Writer: resume points dobara likhna</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
-        <p class="explain">AI is job ke hisaab se aapka summary aur 3-5 bullet points likhta hai. Rule: sirf woh skills use karo jo resume mein hain. Agar Checker ne pichla draft reject kiya, to uski galtiyan bhi AI ko bataayi jaati hain.</p>
+        <div class="step-head"><span class="num">3</span><span class="step-title">Writer: tailor the resume</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">The LLM writes a summary and 3-5 bullet points targeted at this job, using only skills that are in the resume. If the Critic rejected the previous draft, its issues are sent back as feedback.</p>
         <div class="out"></div>
       </div>
       <div class="arrow">↓</div>
 
       <div class="step waiting" id="s-critic">
-        <div class="step-head"><span class="num">4</span><span class="step-title">Checker: jhooth pakadna</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
-        <p class="explain">Code check karta hai ki Writer ne koi aisi skill to nahi likh di jo aapke paas nahi hai (yeh sabse khatarnak galti hai). Jhooth mila to draft wapas Writer ko jaata hai, max kuch baar.</p>
+        <div class="step-head"><span class="num">4</span><span class="step-title">Critic: verify the draft</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Deterministic code checks that the draft does not claim any skill missing from the resume, which is the most damaging mistake a tailored resume can make. A failing draft goes back to the Writer, up to a fixed number of attempts.</p>
         <div class="out"></div>
       </div>
       <div class="arrow">↓</div>
 
       <div class="decision" id="d-critic">
-        <b>Manager ka faisla #2:</b> <span class="d-text">Checker PASS? Haan to Report. FAIL aur attempts bache hain to wapas Writer (yahi "agent loop" hai).</span>
+        <b>Decision 2:</b> <span class="d-text">Did the Critic pass the draft? Yes: go to the Report. No, with attempts left: back to the Writer (the agent loop).</span>
       </div>
       <div class="arrow">↓</div>
 
       <div class="step waiting" id="s-build_report">
         <div class="step-head"><span class="num">5</span><span class="step-title">Report: final result</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
-        <p class="explain">Sab steps ka result jod kar final report banti hai. Koi AI nahi, isliye koi extra kharch nahi.</p>
+        <p class="explain">Combines the results of all steps into the final report. Plain code, no LLM cost.</p>
         <div class="out"></div>
       </div>
     </div>
@@ -167,7 +167,7 @@
 const NODES = ["load_inputs", "score_fit", "tailor_resume", "critic", "build_report"];
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const chips = (xs, cls = "") => `<div class="chips">${(xs || []).map((x) => `<span class="chip ${cls}">${esc(x)}</span>`).join("") || '<span class="chip">kuch nahi</span>'}</div>`;
+const chips = (xs, cls = "") => `<div class="chips">${(xs || []).map((x) => `<span class="chip ${cls}">${esc(x)}</span>`).join("") || '<span class="chip">none</span>'}</div>`;
 
 let threshold = 60, maxRevisions = 2;
 
@@ -181,8 +181,8 @@ function setStatus(node, status, label) {
 
 function reset() {
   NODES.forEach((n) => { setStatus(n, "waiting", "waiting"); $("#s-" + n + " .out").innerHTML = ""; });
-  $("#d-score .d-text").textContent = "Score threshold se upar hai? Haan to Writer ke paas, nahi to seedha Report.";
-  $("#d-critic .d-text").textContent = 'Checker PASS? Haan to Report. FAIL aur attempts bache hain to wapas Writer (yahi "agent loop" hai).';
+  $("#d-score .d-text").textContent = "Is the score at or above the threshold? Yes: go to the Writer. No: skip to the Report.";
+  $("#d-critic .d-text").textContent = "Did the Critic pass the draft? Yes: go to the Report. No, with attempts left: back to the Writer (the agent loop).";
   document.querySelectorAll(".decision").forEach((d) => d.classList.remove("active"));
   $("#report").hidden = true;
   $("#err").textContent = "";
@@ -195,11 +195,11 @@ function renderNode(node, out) {
     box.innerHTML = `
       <div class="kv">
         <div>Resume skills</div><div>${chips(r.skills)}</div>
-        <div>Experience</div><div>${esc(r.yearsExperience ?? "pata nahi")} saal</div>
+        <div>Experience</div><div>${r.yearsExperience == null ? "not stated" : esc(r.yearsExperience) + " years"}</div>
         <div>Job</div><div>${esc(j.title)}${j.company ? " @ " + esc(j.company) : ""} (${esc(j.seniority)})</div>
-        <div>JD zaroori</div><div>${chips(j.required)}</div>
-        <div>JD nice-to-have</div><div>${chips(j.niceToHave)}</div>
-        <div>JD experience</div><div>${esc(j.yearsRequired ?? "nahi likha")} saal</div>
+        <div>Required</div><div>${chips(j.required)}</div>
+        <div>Nice to have</div><div>${chips(j.niceToHave)}</div>
+        <div>Years required</div><div>${j.yearsRequired == null ? "not stated" : esc(j.yearsRequired) + " years"}</div>
       </div>`;
     setStatus(node, "done", "done ✓");
   }
@@ -208,19 +208,19 @@ function renderNode(node, out) {
     box.innerHTML = `
       <div><span class="score">${f.score}</span>/100 &nbsp;<span class="chip">${esc(f.verdict)}</span></div>
       <div class="meter" aria-hidden="true"><span style="width:${f.score}%"></span><i style="left:${threshold}%"></i></div>
-      <div class="hint">Bar par khadi line = threshold (${threshold})</div>
+      <div class="hint">Marker = threshold (${threshold})</div>
       <div class="kv" style="margin-top:8px">
-        <div>Match hui</div><div>${chips(f.matched, "ok")}</div>
+        <div>Matched</div><div>${chips(f.matched, "ok")}</div>
         <div>Missing</div><div>${chips(f.missing, "bad")}</div>
-        <div>Nice-to-have match</div><div>${chips(f.niceMatched, "ok")}</div>
-        <div>Experience penalty</div><div>${f.expPenalty ? "-" + f.expPenalty : "nahi"}</div>
+        <div>Nice to have matched</div><div>${chips(f.niceMatched, "ok")}</div>
+        <div>Experience penalty</div><div>${f.expPenalty ? "-" + f.expPenalty : "none"}</div>
       </div>`;
     setStatus(node, "done", "done ✓");
     const d = $("#d-score"); d.classList.add("active");
     $(".d-text", d).textContent = f.score >= threshold
-      ? `Score ${f.score} ≥ ${threshold}, isliye file Writer ke paas gayi.`
-      : `Score ${f.score} < ${threshold}, isliye Writer aur Checker skip. File seedha Report par gayi.`;
-    if (f.score < threshold) { setStatus("tailor_resume", "skipped", "skip"); setStatus("critic", "skipped", "skip"); }
+      ? `Score ${f.score} ≥ ${threshold}, so the run goes to the Writer.`
+      : `Score ${f.score} < ${threshold}, so the Writer and Critic are skipped and the run goes straight to the Report.`;
+    if (f.score < threshold) { setStatus("tailor_resume", "skipped", "skipped"); setStatus("critic", "skipped", "skipped"); }
   }
   if (node === "tailor_resume") {
     const d = out.draft;
@@ -235,15 +235,15 @@ function renderNode(node, out) {
     const c = out.critique;
     const n = box.querySelectorAll(".attempt").length + 1;
     box.insertAdjacentHTML("beforeend", c.ok
-      ? `<div class="attempt pass"><b>Check ${n}: PASS ✓</b><div>Koi jhoothi skill nahi mili.</div></div>`
+      ? `<div class="attempt pass"><b>Check ${n}: PASS ✓</b><div>No unsupported skill claims found.</div></div>`
       : `<div class="attempt fail"><b>Check ${n}: FAIL ✗</b><ul>${c.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`);
     setStatus(node, "done", c.ok ? "PASS ✓" : "FAIL ✗");
     const d = $("#d-critic"); d.classList.add("active");
     $(".d-text", d).textContent = c.ok
-      ? "Checker ne PASS kiya, isliye file Report par gayi."
+      ? "The Critic passed the draft, so the run goes to the Report."
       : (n < maxRevisions
-        ? `Checker ne FAIL kiya, isliye file galtiyon ke saath wapas Writer ko gayi (attempt ${n + 1}). Yahi agent loop hai.`
-        : `Checker ne phir FAIL kiya, par attempts khatam (${maxRevisions}). Report mein warning aayegi.`);
+        ? `The Critic rejected the draft, so it goes back to the Writer with feedback (attempt ${n + 1}). This is the agent loop.`
+        : `The Critic rejected the draft again and no attempts are left (${maxRevisions}). The report will include a warning.`);
   }
   if (node === "build_report") setStatus(node, "done", "done ✓");
 }
@@ -275,9 +275,9 @@ async function run(sample) {
   else {
     const file = $("#resume").files[0];
     const jd = $("#jd").value.trim();
-    if (!file) { $("#err").textContent = "Pehle resume file chuno."; return; }
-    if (jd.length < 50) { $("#err").textContent = "JD paste karo (kam se kam 50 characters)."; return; }
-    if (file.size > 4 * 1024 * 1024) { $("#err").textContent = "File 4 MB se badi hai."; return; }
+    if (!file) { $("#err").textContent = "Choose a resume file first."; return; }
+    if (jd.length < 50) { $("#err").textContent = "Paste a job description (at least 50 characters)."; return; }
+    if (file.size > 4 * 1024 * 1024) { $("#err").textContent = "The file is larger than 4 MB."; return; }
     body = { resumeName: file.name, resumeBase64: await fileToBase64(file), jdText: jd };
   }
 
@@ -297,7 +297,7 @@ async function run(sample) {
         if (!line.trim()) continue;
         const ev = JSON.parse(line);
         if (ev.type === "start") { threshold = ev.threshold; maxRevisions = ev.maxRevisions; }
-        if (ev.type === "next") (ev.nodes || []).forEach((n) => setStatus(n, "running", n === "tailor_resume" || n === "load_inputs" ? "AI soch raha hai…" : "chal raha hai…"));
+        if (ev.type === "next") (ev.nodes || []).forEach((n) => setStatus(n, "running", n === "tailor_resume" || n === "load_inputs" ? "LLM working…" : "running…"));
         if (ev.type === "node") renderNode(ev.node, ev.out || {});
         if (ev.type === "done") {
           renderReport(ev.report || "");
@@ -305,12 +305,12 @@ async function run(sample) {
         }
         if (ev.type === "error") {
           $("#err").textContent = "Error: " + ev.message;
-          NODES.forEach((n) => { const el = $("#s-" + n); if (el.classList.contains("running")) setStatus(n, "waiting", "ruk gaya ✗"); });
+          NODES.forEach((n) => { const el = $("#s-" + n); if (el.classList.contains("running")) setStatus(n, "waiting", "stopped ✗"); });
         }
       }
     }
   } catch (e) {
-    $("#err").textContent = "Server se connect nahi hua. Terminal mein `npm run ui` chal raha hai?";
+    $("#err").textContent = "Could not reach the server. Is `npm run ui` running in a terminal?";
   } finally {
     $("#run").disabled = $("#sample").disabled = false;
   }

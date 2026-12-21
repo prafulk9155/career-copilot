@@ -32,7 +32,7 @@ build_report -> END                                                             
 npm run ui        # then open http://localhost:3000
 ```
 Upload your resume (.pdf/.txt), paste a JD, and watch every node run live with an explanation:
-Reader (AI) -> Calculator (code) -> decision -> Writer (AI) <-> Checker (code) loop -> Report.
+Reader (LLM) -> Scorer (code) -> decision -> Writer (LLM) <-> Critic (code) loop -> Report.
 The server streams LangGraph `updates` to the browser as NDJSON. Uploads are saved in `data/uploads/` (git-ignored).
 
 ### Setup (Groq free tier)
