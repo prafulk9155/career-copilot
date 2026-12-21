@@ -8,7 +8,7 @@ import { Command } from "@langchain/langgraph";
 import { buildGraph } from "../graph/graph.js";
 import { runSteps } from "../graph/runner.js";
 import { ReviewDecision } from "../graph/hitl.js";
-import { FIT_THRESHOLD, MAX_REVISIONS } from "../graph/nodes.js";
+import { MAX_REVISIONS } from "../graph/nodes.js";
 import { usage } from "../llm/client.js";
 import { openDb } from "../db/index.js";
 
@@ -86,7 +86,7 @@ async function handleRun(req: http.IncomingMessage, res: http.ServerResponse) {
   try {
     const body = JSON.parse(await readBody(req)) as RunBody;
     const input = await prepareInputs(body, id);
-    send({ type: "start", threadId: id, threshold: FIT_THRESHOLD, maxRevisions: MAX_REVISIONS, input });
+    send({ type: "start", threadId: id, threshold: (await db.store.getPrefs()).fitThreshold, maxRevisions: MAX_REVISIONS, input });
     send({ type: "next", nodes: ["load_inputs"] });
     await streamRun(input, id, send);
   } catch (e) {
