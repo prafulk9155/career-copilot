@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normList } from "./skills.js";
+import { hasSkill, normList } from "./skills.js";
 
 export const ScoreFitInput = z.object({
   resumeSkills: z.array(z.string()).describe("Skills from parse_resume output"),
@@ -16,9 +16,9 @@ export function scoreFit(raw: unknown) {
   const req = normList(i.jdRequired);
   const nice = normList(i.jdNiceToHave);
 
-  const matched = req.filter((s) => has.has(s));
-  const missing = req.filter((s) => !has.has(s));
-  const niceMatched = nice.filter((s) => has.has(s));
+  const matched = req.filter((s) => hasSkill(has, s));
+  const missing = req.filter((s) => !hasSkill(has, s));
+  const niceMatched = nice.filter((s) => hasSkill(has, s));
 
   const reqPart = req.length ? (matched.length / req.length) * 80 : 80;
   const nicePart = nice.length ? (niceMatched.length / nice.length) * 20 : 20;

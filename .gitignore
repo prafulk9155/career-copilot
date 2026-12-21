@@ -3,3 +3,4 @@ node_modules/
 traces/
 *.log
 checkpoints.sqlite*
+data/uploads/

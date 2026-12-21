@@ -1,5 +1,5 @@
 import type { Critique, Draft } from "./state.js";
-import { normSkill } from "../tools/skills.js";
+import { hasSkill, normSkill } from "../tools/skills.js";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -13,7 +13,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 export function critique(draft: Draft, resumeSkills: string[], jdSkills: string[]): Critique {
   const has = new Set(resumeSkills.map(normSkill));
-  const missing = [...new Set(jdSkills.map(normSkill))].filter((s) => !has.has(s));
+  const missing = [...new Set(jdSkills.map(normSkill))].filter((s) => !hasSkill(has, s));
   const text = [draft.summary, ...draft.bullets].join("\n").toLowerCase();
   const issues: string[] = [];
 

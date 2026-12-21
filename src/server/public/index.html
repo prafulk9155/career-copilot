@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Career Copilot — Watch the agent live</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1f1f1d; --muted: #6b6b66; --line: #e4e3de;
+    --ai: #5b4fd6; --ai-bg: #efedfd; --code: #0f7a5c; --code-bg: #e3f4ee;
+    --run: #1f6fd1; --ok: #2f7d1e; --bad: #b3261e; --warn-bg: #fdf3dd; --warn: #7a4e06;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #1f1f1e; --text: #ececea; --muted: #a3a39d; --line: #33332f;
+      --ai: #aea6f5; --ai-bg: #2b2750; --code: #6fd3b1; --code-bg: #173a30;
+      --run: #7fb2f0; --ok: #8fcf6f; --bad: #f19a93; --warn-bg: #3a2c10; --warn: #f2c66d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 20px 24px 8px; max-width: 1200px; margin: auto; }
+  h1 { font-size: 22px; margin: 0; font-weight: 600; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; padding: 16px 24px 40px; max-width: 1200px; margin: auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .sticky { position: sticky; top: 16px; align-self: start; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 14px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+  input[type=file] { width: 100%; font-size: 14px; }
+  textarea { width: 100%; min-height: 180px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; font-size: 13px; background: var(--bg); color: var(--text); }
+  button { font: inherit; border-radius: 8px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button.primary { background: var(--text); color: var(--bg); border-color: var(--text); width: 100%; font-weight: 600; margin-top: 16px; }
+  button.link { border: none; background: none; color: var(--run); padding: 6px 0; text-decoration: underline; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .err { color: var(--bad); font-size: 14px; margin-top: 10px; min-height: 1em; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 14px; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .b-ai { background: var(--ai-bg); color: var(--ai); }
+  .b-code { background: var(--code-bg); color: var(--code); }
+  .b-you { background: var(--warn-bg); color: var(--warn); }
+  .approve { display: none; margin: 10px 0 0 36px; }
+  .approve.show { display: block; }
+  .approve input, .approve textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; background: var(--bg); color: var(--text); margin-bottom: 8px; }
+  .approve textarea { min-height: 150px; }
+  .approve .row { display: flex; gap: 8px; }
+  .approve .row button { flex: 1; }
+  .approve button.ok { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
+  table.apps { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.apps th, table.apps td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.apps th { color: var(--muted); font-weight: 600; }
+
+  .flow { display: flex; flex-direction: column; gap: 0; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; transition: border-color .3s, opacity .3s; }
+  .step.waiting { opacity: .55; }
+  .step.running { border-color: var(--run); box-shadow: 0 0 0 3px color-mix(in srgb, var(--run) 18%, transparent); opacity: 1; }
+  .step.done { border-color: color-mix(in srgb, var(--ok) 60%, var(--line)); opacity: 1; }
+  .step.skipped { opacity: .4; border-style: dashed; }
+  .step-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--bg); border: 1px solid var(--line); }
+  .step-title { font-weight: 600; font-size: 16px; }
+  .status { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .running .status { color: var(--run); }
+  .done .status { color: var(--ok); }
+  .explain { color: var(--muted); font-size: 14px; margin: 6px 0 0 36px; }
+  .out { margin: 10px 0 0 36px; font-size: 14px; }
+  .out:empty { display: none; }
+  .arrow { text-align: center; color: var(--muted); font-size: 18px; line-height: 1; padding: 6px 0; }
+  .decision { border: 1px dashed var(--line); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; background: transparent; }
+  .decision b { font-weight: 600; }
+  .decision.active { border-color: var(--run); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+  .chip.ok { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); color: var(--ok); }
+  .chip.bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); color: var(--bad); }
+  .score { font-size: 28px; font-weight: 700; }
+  .meter { height: 8px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; margin: 6px 0; position: relative; }
+  .meter > span { display: block; height: 100%; background: var(--ok); width: 0; transition: width .8s; }
+  .meter > i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+  .attempt { border-left: 3px solid var(--line); padding: 4px 0 4px 10px; margin: 8px 0; }
+  .attempt.fail { border-color: var(--bad); }
+  .attempt.pass { border-color: var(--ok); }
+  .attempt ul { margin: 4px 0; padding-left: 18px; }
+  .warnbox { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 6px; }
+  #report { margin-top: 20px; }
+  #report h3 { margin: 0 0 6px; font-size: 18px; }
+  #report h4 { margin: 14px 0 4px; font-size: 15px; }
+  #report ul { margin: 4px 0; padding-left: 20px; }
+  .stats { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 2px 10px; font-size: 14px; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Career Copilot: watch the agent work, step by step</h1>
+  <p>Upload a resume and paste a job description. Each step of the agent runs live, with an explanation of what it does.</p>
+</header>
+
+<main>
+  <section class="panel sticky" aria-label="Input">
+    <label for="resume">1. Your resume (.pdf or .txt)</label>
+    <input id="resume" type="file" accept=".pdf,.txt">
+    <p class="hint">Use a PDF with selectable text (not a scanned image).</p>
+
+    <label for="jd">2. Paste the job description</label>
+    <textarea id="jd" placeholder="Copy the full job description from LinkedIn, Naukri or a careers page and paste it here..."></textarea>
+
+    <button class="primary" id="run">Run agent</button>
+    <button class="link" id="sample">Or try it first with the sample resume and job</button>
+    <div class="err" id="err" aria-live="polite"></div>
+
+    <div class="legend">
+      <span><span class="badge b-ai">AI (Groq)</span> = LLM call (uses tokens)</span>
+      <span><span class="badge b-code">Code</span> = plain code (free)</span>
+      <span><span class="badge b-you">You</span> = the agent waits for your decision</span>
+    </div>
+  </section>
+
+  <section aria-label="Agent steps">
+    <div class="flow" id="flow">
+
+      <div class="step waiting" id="s-load_inputs">
+        <div class="step-head"><span class="num">1</span><span class="step-title">Reader: parse resume and job</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">The LLM extracts skills, years of experience and recent roles from the resume, and splits the job description into required and nice-to-have skills. Both run in parallel: 2 LLM calls.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-score_fit">
+        <div class="step-head"><span class="num">2</span><span class="step-title">Scorer: calculate fit</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">No LLM here. Deterministic code compares the two skill lists: required skills are worth 80 points, nice-to-have 20, minus a penalty for missing years of experience. The same input always gives the same score.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="decision" id="d-score">
+        <b>Decision 1:</b> <span class="d-text">Is the score at or above the threshold? Yes: go to the Writer. No: skip to the Report.</span>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-tailor_resume">
+        <div class="step-head"><span class="num">3</span><span class="step-title">Writer: tailor the resume</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">The LLM writes a summary and 3-5 bullet points targeted at this job, using only skills that are in the resume. If the Critic rejected the previous draft, its issues are sent back as feedback.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-critic">
+        <div class="step-head"><span class="num">4</span><span class="step-title">Critic: verify the draft</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Deterministic code checks that the draft does not claim any skill missing from the resume, which is the most damaging mistake a tailored resume can make. A failing draft goes back to the Writer, up to a fixed number of attempts.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="decision" id="d-critic">
+        <b>Decision 2:</b> <span class="d-text">Did the Critic pass the draft? Yes: write the outreach email. No, with attempts left: back to the Writer (the agent loop).</span>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-draft_outreach">
+        <div class="step-head"><span class="num">5</span><span class="step-title">Outreach writer: draft recruiter email</span><span class="badge b-ai">AI (Groq)</span><span class="status">waiting</span></div>
+        <p class="explain">The LLM writes a short email to the recruiter, based only on the verified bullets.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-human_review">
+        <div class="step-head"><span class="num">6</span><span class="step-title">Human review: you approve</span><span class="badge b-you">You</span><span class="status">waiting</span></div>
+        <p class="explain">The agent pauses here (LangGraph <code>interrupt()</code>) and saves its state to the database. Nothing happens until you approve, edit or reject. The agent never sends email by itself.</p>
+        <div class="approve" id="approve">
+          <input id="ap-subject" aria-label="Email subject">
+          <textarea id="ap-body" aria-label="Email body"></textarea>
+          <input id="ap-email" type="email" placeholder="Recruiter email (optional, used for the Gmail link)" aria-label="Recruiter email">
+          <div class="row"><button class="ok" id="ap-approve">Approve</button><button id="ap-reject">Reject</button></div>
+        </div>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-save_application">
+        <div class="step-head"><span class="num">7</span><span class="step-title">Tracker: save the application</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Saves the job, score and your decision to the applications table in MySQL. If you approved and gave a recruiter email, it prepares a Gmail compose link so you can send it yourself.</p>
+        <div class="out"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="step waiting" id="s-build_report">
+        <div class="step-head"><span class="num">8</span><span class="step-title">Report: final result</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
+        <p class="explain">Combines the results of all steps into the final report. Plain code, no LLM cost.</p>
+        <div class="out"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="report" hidden>
+      <div id="report-body"></div>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <div class="panel" style="margin-top:20px">
+      <h3 style="margin:0 0 8px;font-size:16px">Application tracker</h3>
+      <div id="apps" class="hint">Loading…</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const NODES = ["load_inputs", "score_fit", "tailor_resume", "critic", "draft_outreach", "human_review", "save_application", "build_report"];
+let currentThread = null;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const chips = (xs, cls = "") => `<div class="chips">${(xs || []).map((x) => `<span class="chip ${cls}">${esc(x)}</span>`).join("") || '<span class="chip">none</span>'}</div>`;
+
+let threshold = 60, maxRevisions = 2;
+
+function setStatus(node, status, label) {
+  const el = $("#s-" + node);
+  if (!el) return;
+  el.classList.remove("waiting", "running", "done", "skipped");
+  el.classList.add(status);
+  $(".status", el).textContent = label || status;
+}
+
+function reset() {
+  NODES.forEach((n) => { setStatus(n, "waiting", "waiting"); $("#s-" + n + " .out").innerHTML = ""; });
+  $("#d-score .d-text").textContent = "Is the score at or above the threshold? Yes: go to the Writer. No: skip to the Report.";
+  $("#d-critic .d-text").textContent = "Did the Critic pass the draft? Yes: write the outreach email. No, with attempts left: back to the Writer (the agent loop).";
+  document.querySelectorAll(".decision").forEach((d) => d.classList.remove("active"));
+  $("#report").hidden = true;
+  $("#approve").classList.remove("show");
+  $("#err").textContent = "";
+}
+
+function renderNode(node, out) {
+  const box = $("#s-" + node + " .out");
+  if (node === "load_inputs") {
+    const r = out.resume, j = out.jd;
+    box.innerHTML = `
+      <div class="kv">
+        <div>Resume skills</div><div>${chips(r.skills)}</div>
+        <div>Experience</div><div>${r.yearsExperience == null ? "not stated" : esc(r.yearsExperience) + " years"}</div>
+        <div>Job</div><div>${esc(j.title)}${j.company ? " @ " + esc(j.company) : ""} (${esc(j.seniority)})</div>
+        <div>Required</div><div>${chips(j.required)}</div>
+        <div>Nice to have</div><div>${chips(j.niceToHave)}</div>
+        <div>Years required</div><div>${j.yearsRequired == null ? "not stated" : esc(j.yearsRequired) + " years"}</div>
+      </div>`;
+    setStatus(node, "done", "done ✓");
+  }
+  if (node === "score_fit") {
+    const f = out.fit;
+    box.innerHTML = `
+      <div><span class="score">${f.score}</span>/100 &nbsp;<span class="chip">${esc(f.verdict)}</span></div>
+      <div class="meter" aria-hidden="true"><span style="width:${f.score}%"></span><i style="left:${threshold}%"></i></div>
+      <div class="hint">Marker = threshold (${threshold})</div>
+      <div class="kv" style="margin-top:8px">
+        <div>Matched</div><div>${chips(f.matched, "ok")}</div>
+        <div>Missing</div><div>${chips(f.missing, "bad")}</div>
+        <div>Nice to have matched</div><div>${chips(f.niceMatched, "ok")}</div>
+        <div>Experience penalty</div><div>${f.expPenalty ? "-" + f.expPenalty : "none"}</div>
+      </div>`;
+    setStatus(node, "done", "done ✓");
+    const d = $("#d-score"); d.classList.add("active");
+    $(".d-text", d).textContent = f.score >= threshold
+      ? `Score ${f.score} ≥ ${threshold}, so the run goes to the Writer.`
+      : `Score ${f.score} < ${threshold}, so the Writer and Critic are skipped and the run goes straight to the Report.`;
+    if (f.score < threshold) ["tailor_resume", "critic", "draft_outreach", "human_review"].forEach((n) => setStatus(n, "skipped", "skipped"));
+  }
+  if (node === "tailor_resume") {
+    const d = out.draft;
+    box.insertAdjacentHTML("beforeend", `
+      <div class="attempt"><b>Attempt ${out.attempts}</b>
+        <div>${esc(d.summary)}</div>
+        <ul>${d.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
+      </div>`);
+    setStatus(node, "done", `done ✓ (attempt ${out.attempts})`);
+  }
+  if (node === "critic") {
+    const c = out.critique;
+    const n = box.querySelectorAll(".attempt").length + 1;
+    box.insertAdjacentHTML("beforeend", c.ok
+      ? `<div class="attempt pass"><b>Check ${n}: PASS ✓</b><div>No unsupported skill claims found.</div></div>`
+      : `<div class="attempt fail"><b>Check ${n}: FAIL ✗</b><ul>${c.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`);
+    setStatus(node, "done", c.ok ? "PASS ✓" : "FAIL ✗");
+    const d = $("#d-critic"); d.classList.add("active");
+    $(".d-text", d).textContent = c.ok
+      ? "The Critic passed the draft, so the run goes to the Report."
+      : (n < maxRevisions
+        ? `The Critic rejected the draft, so it goes back to the Writer with feedback (attempt ${n + 1}). This is the agent loop.`
+        : `The Critic rejected the draft again and no attempts are left (${maxRevisions}). Saved as "needs manual review"; no email is drafted.`);
+    if (!c.ok && n >= maxRevisions) ["draft_outreach", "human_review"].forEach((x) => setStatus(x, "skipped", "skipped"));
+  }
+  if (node === "draft_outreach") {
+    box.innerHTML = `<div><b>Subject:</b> ${esc(out.outreach.subject)}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(out.outreach.body)}</div>`;
+    setStatus(node, "done", "done ✓");
+  }
+  if (node === "human_review") {
+    $("#approve").classList.remove("show");
+    box.innerHTML = `<div>You chose: <b>${esc(out.review.action)}</b></div>`;
+    setStatus(node, "done", out.review.action === "approve" ? "approved ✓" : "rejected");
+  }
+  if (node === "save_application") {
+    const a = out.application;
+    box.innerHTML = `<div>Saved as application <b>#${a.id}</b>, status <span class="chip">${esc(a.status)}</span></div>` +
+      (a.gmailLink ? `<div style="margin-top:6px"><a href="${esc(a.gmailLink)}" target="_blank" rel="noopener">Open in Gmail and send it yourself →</a></div>` : "");
+    setStatus(node, "done", "done ✓");
+  }
+  if (node === "build_report") setStatus(node, "done", "done ✓");
+}
+
+function renderReport(md) {
+  const html = md.split("\n").map((line) => {
+    let l = esc(line).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/_(.+?)_/g, "<i>$1</i>");
+    if (line.startsWith("# ")) return `<h3>${l.slice(2)}</h3>`;
+    if (line.startsWith("## ")) return `<h4>${l.slice(3)}</h4>`;
+    if (line.startsWith("- ")) return `<ul><li>${l.slice(2)}</li></ul>`;
+    if (line.startsWith("**Send it yourself:**")) return "";
+    if (line.startsWith("&gt; ")) return `<div class="warnbox">${l.slice(5)}</div>`;
+    return l ? `<div>${l}</div>` : "";
+  }).join("");
+  $("#report-body").innerHTML = html;
+  $("#report").hidden = false;
+}
+
+const fileToBase64 = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(",")[1]);
+  r.onerror = reject;
+  r.readAsDataURL(file);
+});
+
+async function run(sample) {
+  reset();
+  let body;
+  if (sample) body = { sample: true };
+  else {
+    const file = $("#resume").files[0];
+    const jd = $("#jd").value.trim();
+    if (!file) { $("#err").textContent = "Choose a resume file first."; return; }
+    if (jd.length < 50) { $("#err").textContent = "Paste a job description (at least 50 characters)."; return; }
+    if (file.size > 4 * 1024 * 1024) { $("#err").textContent = "The file is larger than 4 MB."; return; }
+    body = { resumeName: file.name, resumeBase64: await fileToBase64(file), jdText: jd };
+  }
+
+  await post("/api/run", body);
+}
+
+function showApproval(req) {
+  setStatus("human_review", "running", "waiting for you ⏸");
+  $("#ap-subject").value = req.subject;
+  $("#ap-body").value = req.body;
+  $("#approve").classList.add("show");
+  $("#approve").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function decide(action) {
+  const decision = { action, subject: $("#ap-subject").value, body: $("#ap-body").value, hrEmail: $("#ap-email").value.trim() };
+  $("#ap-approve").disabled = $("#ap-reject").disabled = true;
+  await post("/api/resume", { threadId: currentThread, decision });
+  $("#ap-approve").disabled = $("#ap-reject").disabled = false;
+}
+
+async function post(url, body) {
+  $("#run").disabled = $("#sample").disabled = true;
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === "start") { threshold = ev.threshold; maxRevisions = ev.maxRevisions; currentThread = ev.threadId; }
+        if (ev.type === "next") (ev.nodes || []).forEach((n) => { if (n !== "human_review") setStatus(n, "running", ["tailor_resume", "load_inputs", "draft_outreach"].includes(n) ? "LLM working…" : "running…"); });
+        if (ev.type === "node") renderNode(ev.node, ev.out || {});
+        if (ev.type === "interrupt") { currentThread = ev.threadId; showApproval(ev.request); }
+        if (ev.type === "done") {
+          renderReport(ev.report || "");
+          $("#stats").textContent = `LLM calls: ${ev.usage.calls} · tokens in/out: ${ev.usage.prompt}/${ev.usage.completion} · time: ${ev.seconds.toFixed(1)}s`;
+          loadApps();
+        }
+        if (ev.type === "error") {
+          $("#err").textContent = "Error: " + ev.message;
+          NODES.forEach((n) => { const el = $("#s-" + n); if (el.classList.contains("running")) setStatus(n, "waiting", "stopped ✗"); });
+        }
+      }
+    }
+  } catch (e) {
+    $("#err").textContent = "Could not reach the server. Is `npm run ui` running in a terminal?";
+  } finally {
+    $("#run").disabled = $("#sample").disabled = false;
+  }
+}
+
+async function loadApps() {
+  try {
+    const rows = await (await fetch("/api/applications")).json();
+    $("#apps").innerHTML = rows.length
+      ? `<table class="apps"><thead><tr><th>#</th><th>Job</th><th>Score</th><th>Status</th><th>Recruiter</th></tr></thead><tbody>${rows.map((r) =>
+          `<tr><td>${r.id}</td><td>${esc(r.job_title)}${r.company ? " @ " + esc(r.company) : ""}</td><td>${r.score}</td><td><span class="chip">${esc(r.status)}</span></td><td>${esc(r.hr_email || "")}</td></tr>`).join("")}</tbody></table>`
+      : "No applications yet.";
+  } catch { $("#apps").textContent = "Could not load applications."; }
+}
+
+$("#ap-approve").addEventListener("click", () => decide("approve"));
+$("#ap-reject").addEventListener("click", () => decide("reject"));
+loadApps();
+$("#run").addEventListener("click", () => run(false));
+$("#sample").addEventListener("click", () => run(true));
+</script>
+</body>
+</html>
