@@ -23,6 +23,9 @@ export type ApplicationRow = {
 
 export type NewApplication = Omit<ApplicationRow, "id" | "created_at">;
 
+export type RunStats = { calls: number; promptTokens: number; completionTokens: number; latencyMs: number; errors: number;
+  byNode: { node: string; calls: number; tokens: number; latencyMs: number }[] };
+
 export type Preferences = { fitThreshold: number; blockedCompanies: string[] };
 export type SkillJudgment = { jdSkill: string; resumeSkill: string; equivalent: boolean; source: string };
 
@@ -63,6 +66,55 @@ export class AppStore {
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (jd_skill, resume_skill)
       )`);
+    // Phase 5: observability, one row per LLM call
+    await this.sql.run(`
+      CREATE TABLE IF NOT EXISTS llm_calls (
+        id ${id},
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        thread_id ${key} NOT NULL,
+        node VARCHAR(64) NOT NULL,
+        model VARCHAR(128) NOT NULL,
+        prompt_tokens INT NOT NULL,
+        completion_tokens INT NOT NULL,
+        latency_ms INT NOT NULL,
+        ok ${this.sql.dialect === "mysql" ? "TINYINT(1)" : "INTEGER"} NOT NULL,
+        error VARCHAR(300) NULL
+      )`);
+    if (this.sql.dialect === "mysql") {
+      try { await this.sql.run(`CREATE INDEX idx_llm_calls_thread ON llm_calls (thread_id)`); } catch { /* exists */ }
+    } else {
+      await this.sql.run(`CREATE INDEX IF NOT EXISTS idx_llm_calls_thread ON llm_calls (thread_id)`);
+    }
+  }
+
+  // ---------- observability (Phase 5) ----------
+  async saveLlmCall(c: { threadId: string; node: string; model: string; promptTokens: number; completionTokens: number; latencyMs: number; ok: boolean; error: string | null }): Promise<void> {
+    await this.sql.run(
+      `INSERT INTO llm_calls (thread_id, node, model, prompt_tokens, completion_tokens, latency_ms, ok, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [c.threadId, c.node, c.model, c.promptTokens, c.completionTokens, c.latencyMs, c.ok ? 1 : 0, c.error],
+    );
+  }
+
+  async runStats(threadId: string): Promise<RunStats> {
+    const rows = await this.sql.all<{ node: string; calls: number; pt: number; ct: number; lat: number; errors: number }>(
+      `SELECT node, COUNT(*) AS calls, SUM(prompt_tokens) AS pt, SUM(completion_tokens) AS ct, SUM(latency_ms) AS lat,
+              SUM(CASE WHEN ok = 1 THEN 0 ELSE 1 END) AS errors
+       FROM llm_calls WHERE thread_id = ? GROUP BY node ORDER BY SUM(latency_ms) DESC`, [threadId]);
+    const n = (x: unknown) => Number(x ?? 0);
+    return {
+      calls: rows.reduce((a, r) => a + n(r.calls), 0),
+      promptTokens: rows.reduce((a, r) => a + n(r.pt), 0),
+      completionTokens: rows.reduce((a, r) => a + n(r.ct), 0),
+      latencyMs: rows.reduce((a, r) => a + n(r.lat), 0),
+      errors: rows.reduce((a, r) => a + n(r.errors), 0),
+      byNode: rows.map((r) => ({ node: r.node, calls: n(r.calls), tokens: n(r.pt) + n(r.ct), latencyMs: n(r.lat) })),
+    };
+  }
+
+  async recentRuns(limit = 20): Promise<{ thread_id: string; calls: number; tokens: number; latency_ms: number; started: string }[]> {
+    return this.sql.all(
+      `SELECT thread_id, COUNT(*) AS calls, SUM(prompt_tokens + completion_tokens) AS tokens, SUM(latency_ms) AS latency_ms, MIN(created_at) AS started
+       FROM llm_calls GROUP BY thread_id ORDER BY MIN(id) DESC LIMIT ${Math.max(1, Math.min(200, Math.floor(limit)))}`);
   }
 
   private upsertSql(table: string, cols: string[], keyCols: string[]): string {

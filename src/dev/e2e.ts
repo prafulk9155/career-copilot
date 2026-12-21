@@ -97,6 +97,14 @@ console.log("✓ invalid human decision rejected by zod");
 console.log("\n--- node log ---\n" + s.log.join("\n"));
 console.log("\n--- report ---\n" + s.report);
 
+// --- Observability: every LLM call of the run was recorded with its node ---
+const stats = await db.store.runStats(threadId);
+assert.ok(stats.calls >= 5, `expected >= 5 traced LLM calls, got ${stats.calls}`);
+const nodes = stats.byNode.map((b) => b.node);
+for (const n of ["load_inputs", "match_skills", "tailor_resume", "draft_outreach"]) assert.ok(nodes.includes(n), `missing trace for ${n}`);
+assert.ok(stats.errors >= 1, "the simulated 400 failure is traced as an error");
+console.log(`✓ tracing: ${stats.calls} LLM calls recorded by node (${nodes.join(", ")}), ${stats.errors} error`);
+
 // --- Preferences memory: a blocked company is skipped without any drafting ---
 const prefsBefore = await db.store.getPrefs();
 await db.store.setPref("blockedCompanies", ["Acme Labs"]);

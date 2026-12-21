@@ -10,8 +10,28 @@ Built phase by phase to learn agentic AI properly.
 | 2. LangGraph | ✅ | State machine, conditional routing, critic loop, SQLite checkpointing, crash-resume |
 | 3. Human-in-the-loop + actions | ✅ | Approval with `interrupt()`, outreach email, Gmail compose link, applications tracker in MySQL |
 | 4. Memory + grounding | ✅ | Learned skill equivalences (LLM-proposed, validated, stored in MySQL), preferences, evidence retrieval, invented-metric check |
-| 5. Evals + observability | ⏳ | Eval set, LLM-as-judge, Langfuse, cost tracking |
+| 5. Evals + observability | ✅ | Labeled eval set + harness with quality gates and regression diff, LLM-as-judge, per-call tracing (tokens, latency, cost) in MySQL |
 | 6. MCP + UI + deploy | ⏳ | MCP server, Next.js streaming UI, Docker on OCI |
+
+## Phase 5: evals and observability
+
+**Tracing:** every LLM call is stored in the `llm_calls` table with run id, graph node, model, tokens, latency and
+errors (AsyncLocalStorage carries the run/node context). `npm run traces` lists runs; `npm run traces -- <run id>`
+shows the per-node breakdown. The UI shows calls, tokens, cost and the slowest step for each run.
+
+**Evals:** `data/evals/cases.json` holds labeled cases (gold must-have skills + the verdict a human recruiter would
+give). `npm run eval` runs the full agent on every case (auto-approve) and measures:
+
+| Metric | What it checks |
+|---|---|
+| JD must-have recall / precision | Did the Reader extract the right skills? |
+| Verdict accuracy | Does the score agree with a human? |
+| Critic pass rate, avg attempts | How often the Writer needs fixing |
+| Unsupported claims shipped | Safety: must be 0 |
+| Judge relevance / specificity / honesty | LLM-as-judge (set `JUDGE_MODEL` for a different model) |
+| Tokens, latency, cost per job | Efficiency |
+
+It compares with the previous run (regression diff), writes `evals/results/latest.md`, and exits 1 if a quality gate fails.
 
 ## Phase 4: memory and grounding
 

@@ -1,0 +1,12 @@
+{
+  "description": "Labeled eval cases. 'required' = the must-have skills a human reads in the JD (gold label). 'verdict' = the fit a human recruiter would give.",
+  "gates": { "jdRecall": 0.8, "verdictAccuracy": 0.6, "criticPassRate": 0.8, "maxInventedClaims": 0 },
+  "cases": [
+    { "id": "fe-react",     "resume": "data/evals/resumes/frontend.txt", "jd": "data/evals/jds/frontend-react.txt", "required": ["react", "typescript", "next.js", "css", "jest"], "verdict": "strong" },
+    { "id": "be-java",      "resume": "data/evals/resumes/backend.txt",  "jd": "data/evals/jds/backend-java.txt",   "required": ["java", "spring boot", "mysql", "kafka", "docker"], "verdict": "strong" },
+    { "id": "fe-data",      "resume": "data/evals/resumes/frontend.txt", "jd": "data/evals/jds/data-ml.txt",        "required": ["python", "pytorch", "pandas", "sql", "spark"], "verdict": "weak" },
+    { "id": "be-data",      "resume": "data/evals/resumes/backend.txt",  "jd": "data/evals/jds/data-ml.txt",        "required": ["python", "pytorch", "pandas", "sql", "spark"], "verdict": "weak" },
+    { "id": "fe-fullstack", "resume": "data/evals/resumes/frontend.txt", "jd": "data/evals/jds/fullstack-node.txt", "required": ["javascript", "typescript", "react", "node.js", "postgresql", "docker"], "verdict": "stretch" },
+    { "id": "be-devops",    "resume": "data/evals/resumes/backend.txt",  "jd": "data/evals/jds/devops.txt",         "required": ["kubernetes", "docker", "terraform", "aws", "ci/cd", "linux"], "verdict": "stretch" }
+  ]
+}

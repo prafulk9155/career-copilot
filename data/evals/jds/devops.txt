@@ -1,0 +1,13 @@
+DevOps Engineer — Cloudhaven, Noida
+
+Must have
+- 5+ years in infrastructure roles
+- Kubernetes
+- Docker
+- Terraform
+- AWS
+- CI/CD
+- Linux
+
+Nice to have
+- Prometheus

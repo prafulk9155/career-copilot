@@ -7,6 +7,7 @@ import { MySQLSaver } from "./mysqlSaver.js";
 import { mysqlConfig } from "./mysqlConfig.js";
 import { mysqlSql, sqliteSql, type Sql } from "./sql.js";
 import { AppStore } from "./appStore.js";
+import { addTraceSink } from "../llm/trace.js";
 
 export type Db = {
   kind: "mysql" | "sqlite";
@@ -29,12 +30,14 @@ export async function openDb(): Promise<Db> {
     const sql = mysqlSql(pool);
     const store = new AppStore(sql);
     await store.migrate();
-    return { kind: "mysql", saver, store, sql, close: () => pool.end() };
+    const off = addTraceSink((span) => store.saveLlmCall(span)); // every LLM call -> llm_calls table
+    return { kind: "mysql", saver, store, sql, close: async () => { off(); await pool.end(); } };
   }
   const file = new Database(process.env.CHECKPOINT_DB ?? "checkpoints.sqlite");
   const saver = new SqliteSaver(file);
   const sql = sqliteSql(file);
   const store = new AppStore(sql);
   await store.migrate();
-  return { kind: "sqlite", saver, store, sql, close: async () => { file.close(); } };
+  const off = addTraceSink((span) => store.saveLlmCall(span));
+  return { kind: "sqlite", saver, store, sql, close: async () => { off(); file.close(); } };
 }

@@ -414,7 +414,9 @@ async function post(url, body) {
         if (ev.type === "interrupt") { currentThread = ev.threadId; showApproval(ev.request); }
         if (ev.type === "done") {
           renderReport(ev.report || "");
-          $("#stats").textContent = `LLM calls: ${ev.usage.calls} · tokens in/out: ${ev.usage.prompt}/${ev.usage.completion} · time: ${ev.seconds.toFixed(1)}s`;
+          const slow = (ev.byNode || [])[0];
+          $("#stats").textContent = `This run: ${ev.usage.calls} LLM calls · tokens in/out: ${ev.usage.prompt}/${ev.usage.completion} · LLM time: ${ev.seconds.toFixed(1)}s · est. cost: $${ev.usage.costUsd.toFixed(4)}` +
+            (slow ? ` · slowest step: ${slow.node} (${(slow.latencyMs / 1000).toFixed(1)}s)` : "");
           loadApps();
         }
         if (ev.type === "error") {
