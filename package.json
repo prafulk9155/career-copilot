@@ -1,6 +1,6 @@
 {
   "name": "career-copilot",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,9 @@
     "ui": "tsx src/server/server.ts",
     "db:setup": "tsx src/db/setup.ts",
     "apps": "tsx src/db/apps.ts",
-    "prefs": "tsx src/db/prefs.ts"
+    "prefs": "tsx src/db/prefs.ts",
+    "eval": "tsx src/evals/run.ts",
+    "traces": "tsx src/llm/traces.ts"
   },
   "dependencies": {
     "@langchain/core": "^1.5.6",

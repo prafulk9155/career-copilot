@@ -4,3 +4,4 @@ traces/
 *.log
 checkpoints.sqlite*
 data/uploads/
+evals/results/

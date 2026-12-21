@@ -1,6 +1,7 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { llm, MODEL, track, totalTokens, usage } from "../llm/client.js";
+import { totalTokens, usage } from "../llm/client.js";
+import { chat } from "../llm/trace.js";
 import { registry, toolDefs } from "../tools/index.js";
 
 const MAX_STEPS = Number(process.env.MAX_STEPS ?? 8);
@@ -37,13 +38,7 @@ export async function runAgent(goal: string): Promise<string> {
       return `Stopped: token budget (${MAX_TOTAL_TOKENS}) exceeded.`;
     }
 
-    const res = await llm.chat.completions.create({
-      model: MODEL,
-      messages,
-      tools: toolDefs,
-      temperature: 0,
-    });
-    track(res.usage);
+    const res = await chat({ messages, tools: toolDefs, temperature: 0 });
     const msg = res.choices[0].message;
     messages.push(msg);
 

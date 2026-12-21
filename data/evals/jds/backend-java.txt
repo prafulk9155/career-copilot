@@ -1,0 +1,12 @@
+Senior Backend Engineer (Java) — Ferrous Fintech, Bengaluru
+
+Must have
+- 4+ years of backend development
+- Java and Spring Boot
+- MySQL
+- Kafka
+- Docker
+
+Nice to have
+- Kubernetes
+- AWS

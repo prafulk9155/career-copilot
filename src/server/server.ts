@@ -9,7 +9,7 @@ import { buildGraph } from "../graph/graph.js";
 import { runSteps } from "../graph/runner.js";
 import { ReviewDecision } from "../graph/hitl.js";
 import { MAX_REVISIONS } from "../graph/nodes.js";
-import { usage } from "../llm/client.js";
+import { costUsd } from "../llm/trace.js";
 import { openDb } from "../db/index.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -58,18 +58,19 @@ async function prepareInputs(body: RunBody, id: string) {
 
 /** Stream a run (new or resumed) to the browser until it finishes or pauses for approval. */
 async function streamRun(input: unknown, threadId: string, send: Send) {
-  const before = { ...usage };
-  const t0 = Date.now();
   for await (const ev of runSteps(graph, input, { configurable: { thread_id: threadId } })) {
     if (ev.type === "node" || ev.type === "next") send(ev);
     if (ev.type === "interrupt") send({ type: "interrupt", threadId, request: ev.value });
     if (ev.type === "done") {
+      // Phase 5: totals for the WHOLE run (also the part before the approval pause), from the llm_calls table
+      const st = await db.store.runStats(threadId);
       send({
         type: "done",
         report: ev.values.report,
         application: ev.values.application,
-        usage: { calls: usage.calls - before.calls, prompt: usage.prompt - before.prompt, completion: usage.completion - before.completion },
-        seconds: (Date.now() - t0) / 1000,
+        usage: { calls: st.calls, prompt: st.promptTokens, completion: st.completionTokens, costUsd: costUsd(st.promptTokens, st.completionTokens) },
+        byNode: st.byNode,
+        seconds: st.latencyMs / 1000,
       });
     }
   }

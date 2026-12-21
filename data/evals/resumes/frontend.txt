@@ -1,0 +1,13 @@
+SYNTHETIC EVAL RESUME — Frontend Developer, 3 years
+
+Skills: React, TypeScript, JavaScript, Next.js, Redux, CSS, HTML, Jest, REST APIs, Git, Figma
+
+Experience
+Frontend Developer, Brightleaf Software (2023 - present)
+Built a design-system component library in React and TypeScript used by 4 product teams.
+Migrated a marketing site to Next.js, improving the Lighthouse performance score from 62 to 91.
+Wrote Jest unit tests for shared components and raised coverage to 80%.
+
+Junior Frontend Developer, Pixelnest (2022 - 2023)
+Implemented responsive pages in HTML, CSS and JavaScript from Figma designs.
+Integrated REST APIs and managed client state with Redux.
