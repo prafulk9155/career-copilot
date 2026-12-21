@@ -46,4 +46,9 @@ assert.ok(!hasSkill(rs, "java"), "javascript must NOT cover java");
 assert.ok(!hasSkill(new Set(["llm"]), "llm apis"), "one-directional");
 console.log("hasSkill OK");
 
+const num = critique({ summary: "Engineer", bullets: ["Cut latency by 40%", "Led a team of 4", "Built APIs"] }, ["node.js"], [], ["4", "2021"]);
+assert.equal(num.issues.length, 1);
+assert.match(num.issues[0], /"40%"/);
+console.log("critic grounding OK:", num.issues);
+
 console.log("\nAll self-tests passed.");

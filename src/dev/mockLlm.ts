@@ -9,10 +9,10 @@ import type { AddressInfo } from "node:net";
  *  - tailor attempt 2 (prompt contains "REJECTED") -> clean draft
  *  - failTailorOnce -> first tailor call returns HTTP 400 (simulates a crash mid-run)
  */
-export type MockCounts = { resume: number; jd: number; tailor: number; failed: number; outreach: number };
+export type MockCounts = { resume: number; jd: number; tailor: number; failed: number; outreach: number; match: number };
 
 export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
-  const counts: MockCounts = { resume: 0, jd: 0, tailor: 0, failed: 0, outreach: 0 };
+  const counts: MockCounts = { resume: 0, jd: 0, tailor: 0, failed: 0, outreach: 0, match: 0 };
   let failNext = !!opts.failTailorOnce;
 
   const ok = (content: string) => JSON.stringify({
@@ -32,11 +32,11 @@ export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
 
       if (system.includes("extract facts from resumes")) {
         counts.resume++;
-        return res.end(ok('{"skills":["JS","TypeScript","Angular","ReactJS","Node","MongoDB","Docker","RAG","LLM APIs","Git"],"yearsExperience":4,"recentRoles":["Full Stack Engineer","Project Engineer"]}'));
+        return res.end(ok('{"skills":["JS","TypeScript","Angular","ReactJS","Node","MongoDB","MySQL","Docker","RAG","LLM APIs","Git"],"yearsExperience":4,"recentRoles":["Full Stack Engineer","Project Engineer"]}'));
       }
       if (system.includes("analyze job descriptions")) {
         counts.jd++;
-        return res.end(ok('{"title":"Senior Full Stack Engineer","company":"Acme Labs","seniority":"senior","required":["javascript","typescript","react","node.js","postgresql","llm apis","git"],"niceToHave":["rag","langgraph","docker","kubernetes"],"yearsRequired":5}'));
+        return res.end(ok('{"title":"Senior Full Stack Engineer","company":"Acme Labs","seniority":"senior","required":["javascript","typescript","react","node.js","postgresql","sql","llm apis","git"],"niceToHave":["rag","langgraph","docker","kubernetes"],"yearsRequired":5}'));
       }
       if (system.includes("honest resume writer")) {
         if (failNext) {
@@ -65,6 +65,12 @@ export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
             "Containerised services with Docker for repeatable deployments",
           ],
         })));
+      }
+      if (system.includes("skill equivalence")) {
+        counts.match++;
+        const asked = JSON.parse(user.match(/JD skills to check: (\[.*?\])/)![1]) as string[];
+        // "sql" is covered by "mysql"; everything else (postgresql, langgraph, kubernetes) is not.
+        return res.end(ok(JSON.stringify({ matches: asked.map((j) => ({ jd: j, resume: j === "sql" ? "mysql" : null })) })));
       }
       if (system.includes("recruiter outreach emails")) {
         counts.outreach++;

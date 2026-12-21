@@ -26,6 +26,11 @@ const threadId = `e2e-${Date.now()}`;
 const config = { configurable: { thread_id: threadId } };
 const input = { resumePath: "data/resume.txt", jdPath: "data/jds/1.txt" };
 
+// clean slate for skill memory so the test is repeatable on a persistent MySQL
+await db.store.forgetSkillMatch("sql", "mysql");
+for (const r of ["javascript","typescript","angular","react","node.js","mongodb","mysql","docker","rag","llm apis","git"])
+  for (const j of ["sql","postgresql","langgraph","kubernetes"]) await db.store.forgetSkillMatch(j, r);
+
 // --- Run 1: crashes inside tailor_resume (mock returns HTTP 400) ---
 await assert.rejects(graph.invoke(input, config), /400|simulated/);
 let snap = await graph.getState(config);
@@ -58,7 +63,11 @@ assert.equal(mock.counts.resume, 1, "resume NOT re-parsed after resume (saved to
 assert.equal(mock.counts.jd, 1, "JD NOT re-analysed after resume");
 console.log("✓ resumed from checkpoint without redoing finished nodes");
 
-assert.equal(s.fit!.score, 74);
+assert.equal(s.fit!.score, 75); // 7/8 required (sql via learned "mysql") + 2/4 nice - 5
+assert.deepEqual(s.equivalences, [{ jdSkill: "sql", resumeSkill: "mysql", source: "llm" }]);
+assert.equal(mock.counts.match, 1);
+assert.ok(s.evidence.length > 0, "writer got real resume lines");
+console.log("✓ memory: LLM learned sql ← mysql and it was saved; evidence lines retrieved");
 assert.equal(mock.counts.tailor, 2, "critic rejected attempt 1, tailor ran twice");
 assert.equal(s.attempts, 2);
 assert.equal(s.critique!.ok, true);
@@ -69,6 +78,9 @@ console.log("✓ critic loop: hallucinated 'postgresql' rejected, fixed on attem
 // --- Reject path on a second run (auto-approve off, human says no) ---
 const t2 = { configurable: { thread_id: `${threadId}-b` } };
 await graph.invoke(input, t2);
+assert.equal(mock.counts.match, 1, "second run used MEMORY, no new LLM call for skill matching");
+assert.equal((await graph.getState(t2)).values.equivalences[0].source, "memory");
+console.log("✓ memory: second run reused sql ← mysql without calling the LLM");
 assert.deepEqual((await graph.getState(t2)).next, ["human_review"]);
 await graph.invoke(new Command({ resume: { action: "reject" } }), t2);
 const s2 = (await graph.getState(t2)).values;
@@ -85,6 +97,18 @@ console.log("✓ invalid human decision rejected by zod");
 console.log("\n--- node log ---\n" + s.log.join("\n"));
 console.log("\n--- report ---\n" + s.report);
 
+// --- Preferences memory: a blocked company is skipped without any drafting ---
+const prefsBefore = await db.store.getPrefs();
+await db.store.setPref("blockedCompanies", ["Acme Labs"]);
+const t4 = { configurable: { thread_id: `${threadId}-d` } };
+const tailorBefore = mock.counts.tailor;
+await graph.invoke(input, t4);
+const s4 = (await graph.getState(t4)).values;
+assert.equal(s4.application!.status, "skipped_blocked");
+assert.equal(mock.counts.tailor, tailorBefore, "no tailoring for a blocked company");
+await db.store.setPref("blockedCompanies", prefsBefore.blockedCompanies);
+console.log("✓ preferences: blocked company skipped, no LLM drafting");
+
 // history: one checkpoint per step, newest first
 let count = 0;
 for await (const _ of db.saver.list(config)) count++;
@@ -97,4 +121,4 @@ console.log("✓ deleteThread removed the run");
 
 await db.close();
 await mock.close();
-console.log(`\nAll Phase 2 e2e tests passed (${db.kind}).`);
+console.log(`\nAll e2e tests passed (${db.kind}).`);

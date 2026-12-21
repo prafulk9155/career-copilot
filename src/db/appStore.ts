@@ -4,6 +4,7 @@ export type ApplicationStatus =
   | "approved"            // you approved the outreach email
   | "rejected_by_user"    // you rejected it
   | "skipped_low_fit"     // score below threshold, nothing drafted
+  | "skipped_blocked"     // company is on your blocked list (Phase 4 preferences)
   | "needs_manual_review"; // critic still failed after max attempts
 
 export type ApplicationRow = {
@@ -21,6 +22,9 @@ export type ApplicationRow = {
 };
 
 export type NewApplication = Omit<ApplicationRow, "id" | "created_at">;
+
+export type Preferences = { fitThreshold: number; blockedCompanies: string[] };
+export type SkillJudgment = { jdSkill: string; resumeSkill: string; equivalent: boolean; source: string };
 
 /** Application tracker: one row per evaluated job (Phase 3). */
 export class AppStore {
@@ -44,6 +48,67 @@ export class AppStore {
         email_subject VARCHAR(500) NULL,
         email_body ${text} NULL
       )`);
+    // Phase 4: long-term memory
+    await this.sql.run(`
+      CREATE TABLE IF NOT EXISTS preferences (
+        k ${key} NOT NULL PRIMARY KEY,
+        v ${text} NOT NULL
+      )`);
+    await this.sql.run(`
+      CREATE TABLE IF NOT EXISTS skill_matches (
+        jd_skill ${key} NOT NULL,
+        resume_skill ${key} NOT NULL,
+        equivalent ${this.sql.dialect === "mysql" ? "TINYINT(1)" : "INTEGER"} NOT NULL,
+        source VARCHAR(32) NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (jd_skill, resume_skill)
+      )`);
+  }
+
+  private upsertSql(table: string, cols: string[], keyCols: string[]): string {
+    const ph = cols.map(() => "?").join(", ");
+    const upd = cols.filter((c) => !keyCols.includes(c));
+    return this.sql.dialect === "mysql"
+      ? `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${ph}) ON DUPLICATE KEY UPDATE ${upd.map((c) => `${c} = VALUES(${c})`).join(", ")}`
+      : `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${ph}) ON CONFLICT(${keyCols.join(", ")}) DO UPDATE SET ${upd.map((c) => `${c} = excluded.${c}`).join(", ")}`;
+  }
+
+  // ---------- preferences (what YOU told the agent) ----------
+  async getPrefs(): Promise<Preferences> {
+    const rows = await this.sql.all<{ k: string; v: string }>(`SELECT k, v FROM preferences`);
+    const m = Object.fromEntries(rows.map((r) => [r.k, JSON.parse(r.v)]));
+    return {
+      fitThreshold: typeof m.fitThreshold === "number" ? m.fitThreshold : Number(process.env.FIT_THRESHOLD ?? 60),
+      blockedCompanies: Array.isArray(m.blockedCompanies) ? m.blockedCompanies : [],
+    };
+  }
+
+  async setPref<K extends keyof Preferences>(k: K, v: Preferences[K]): Promise<void> {
+    await this.sql.run(this.upsertSql("preferences", ["k", "v"], ["k"]), [k, JSON.stringify(v)]);
+  }
+
+  // ---------- skill memory (what the agent LEARNED) ----------
+  async getSkillJudgments(jdSkills: string[]): Promise<SkillJudgment[]> {
+    if (!jdSkills.length) return [];
+    const ph = jdSkills.map(() => "?").join(", ");
+    const rows = await this.sql.all<{ jd_skill: string; resume_skill: string; equivalent: number; source: string }>(
+      `SELECT jd_skill, resume_skill, equivalent, source FROM skill_matches WHERE jd_skill IN (${ph})`, jdSkills);
+    return rows.map((r) => ({ jdSkill: r.jd_skill, resumeSkill: r.resume_skill, equivalent: Boolean(r.equivalent), source: r.source }));
+  }
+
+  async saveSkillJudgments(rows: SkillJudgment[]): Promise<void> {
+    const sql = this.upsertSql("skill_matches", ["jd_skill", "resume_skill", "equivalent", "source"], ["jd_skill", "resume_skill"]);
+    for (const r of rows) await this.sql.run(sql, [r.jdSkill, r.resumeSkill, r.equivalent ? 1 : 0, r.source]);
+  }
+
+  async listSkillMatches(): Promise<SkillJudgment[]> {
+    const rows = await this.sql.all<{ jd_skill: string; resume_skill: string; equivalent: number; source: string }>(
+      `SELECT jd_skill, resume_skill, equivalent, source FROM skill_matches WHERE equivalent = 1 ORDER BY jd_skill`);
+    return rows.map((r) => ({ jdSkill: r.jd_skill, resumeSkill: r.resume_skill, equivalent: true, source: r.source }));
+  }
+
+  async forgetSkillMatch(jdSkill: string, resumeSkill: string): Promise<void> {
+    await this.sql.run(`DELETE FROM skill_matches WHERE jd_skill = ? AND resume_skill = ?`, [jdSkill, resumeSkill]);
   }
 
   /** Upsert by thread_id: re-running the save step for the same run never creates duplicates. */

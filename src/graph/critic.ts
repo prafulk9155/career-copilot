@@ -11,7 +11,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Why not an LLM judge? This rule is checkable by code -> 100% reliable, free, instant.
  * LLM-as-judge (for tone/quality) comes in Phase 5, on top of this.
  */
-export function critique(draft: Draft, resumeSkills: string[], jdSkills: string[]): Critique {
+export function critique(draft: Draft, resumeSkills: string[], jdSkills: string[], resumeNumbers?: string[]): Critique {
   const has = new Set(resumeSkills.map(normSkill));
   const missing = [...new Set(jdSkills.map(normSkill))].filter((s) => !hasSkill(has, s));
   const text = [draft.summary, ...draft.bullets].join("\n").toLowerCase();
@@ -27,6 +27,14 @@ export function critique(draft: Draft, resumeSkills: string[], jdSkills: string[
   draft.bullets.forEach((b, i) => {
     if (b.length > 220) issues.push(`Bullet ${i + 1} is too long (${b.length} chars, max 220).`);
   });
+
+  // Phase 4 grounding: every number in the draft (40%, 3x, 10000 users...) must exist in the resume.
+  // Invented metrics are the second most common resume hallucination.
+  if (resumeNumbers) {
+    const known = new Set(resumeNumbers);
+    const used = [...new Set(text.match(/\d+(?:\.\d+)?%?/g) ?? [])];
+    for (const n of used) if (!known.has(n)) issues.push(`Uses the number "${n}" which is not in the resume. Do not invent metrics.`);
+  }
 
   return { ok: issues.length === 0, issues };
 }

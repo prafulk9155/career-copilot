@@ -9,9 +9,25 @@ Built phase by phase to learn agentic AI properly.
 | 1. Raw agent loop | ✅ | Tool calling without a framework, guardrails, tracing |
 | 2. LangGraph | ✅ | State machine, conditional routing, critic loop, SQLite checkpointing, crash-resume |
 | 3. Human-in-the-loop + actions | ✅ | Approval with `interrupt()`, outreach email, Gmail compose link, applications tracker in MySQL |
-| 4. Memory + RAG | ⏳ | Embedding-based skill matching, preferences memory |
+| 4. Memory + grounding | ✅ | Learned skill equivalences (LLM-proposed, validated, stored in MySQL), preferences, evidence retrieval, invented-metric check |
 | 5. Evals + observability | ⏳ | Eval set, LLM-as-judge, Langfuse, cost tracking |
 | 6. MCP + UI + deploy | ⏳ | MCP server, Next.js streaming UI, Docker on OCI |
+
+## Phase 4: memory and grounding
+
+- **Skill memory** (`match_skills`): JD skills that rules can't match (JD "sql" vs resume "mysql") are looked up in
+  the `skill_matches` table first. Unknown ones go to the LLM in one call; its answers are validated (it may only pick
+  skills that exist on both sides) and stored, so the next run needs no LLM call.
+- **Preferences** (`preferences` table): your fit threshold and blocked companies.
+- **Grounding** (`retrieve_evidence`): the Writer gets the real resume lines for the matched skills, and the Critic
+  rejects any number (40%, 3x...) that does not appear in the resume.
+
+```bash
+npm run prefs                         # show preferences + learned skills
+npm run prefs -- threshold 70
+npm run prefs -- block "Some Company"
+npm run prefs -- forget sql mysql
+```
 
 ## Phase 3: human-in-the-loop
 
@@ -115,5 +131,5 @@ src/
 - File access restricted to `./data`
 
 ## Known limitations (fixed in later phases)
-- Skill matching is alias-based ("llm apis" != "llm") -> Phase 4 embeddings
+- Skill matching is alias-based ("llm apis" != "llm") -> fixed in Phase 2/4 (whole-word rules + learned memory)
 - No evals -> Phase 5

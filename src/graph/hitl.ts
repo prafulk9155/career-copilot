@@ -78,7 +78,8 @@ export function makeSaveApplicationNode(store: AppStore) {
   return async function saveApplicationNode(s: State, config: LangGraphRunnableConfig): Promise<Partial<State>> {
     const threadId = String(config.configurable?.thread_id ?? "unknown");
     let status: ApplicationStatus;
-    if (!s.draft) status = "skipped_low_fit";
+    if (s.prefs?.blockedCompanies.some((c) => c.toLowerCase() === (s.jd!.company ?? "").toLowerCase())) status = "skipped_blocked";
+    else if (!s.draft) status = "skipped_low_fit";
     else if (!s.critique?.ok) status = "needs_manual_review";
     else if (s.review?.action === "approve") status = "approved";
     else status = "rejected_by_user";

@@ -2,6 +2,8 @@ import { Annotation } from "@langchain/langgraph";
 import type { ResumeResult } from "../tools/parseResume.js";
 import type { JdResult } from "../tools/analyzeJd.js";
 import type { FitResult } from "../tools/scoreFit.js";
+import type { Preferences } from "../db/appStore.js";
+import type { Equivalence } from "./memory.js";
 
 export type Draft = { summary: string; bullets: string[] };
 export type Critique = { ok: boolean; issues: string[] };
@@ -23,7 +25,11 @@ export const CopilotState = Annotation.Root({
   jdPath: last<string>(() => ""),
   resume: last<ResumeResult | null>(() => null),
   jd: last<JdResult | null>(() => null),
+  prefs: last<Preferences | null>(() => null),        // Phase 4: your saved preferences
+  equivalences: last<Equivalence[]>(() => []),       // Phase 4: learned skill matches
   fit: last<FitResult | null>(() => null),
+  evidence: last<string[]>(() => []),                // Phase 4: real resume lines for the Writer
+  resumeNumbers: last<string[]>(() => []),           // Phase 4: numbers that really appear in the resume
   draft: last<Draft | null>(() => null),
   critique: last<Critique | null>(() => null),
   attempts: last<number>(() => 0),
