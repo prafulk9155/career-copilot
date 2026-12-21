@@ -1,0 +1,7 @@
+node_modules
+.git
+.env
+traces
+checkpoints.sqlite*
+data/uploads
+evals/results

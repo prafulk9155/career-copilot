@@ -1,155 +1,225 @@
 # Career Copilot
 
-An AI job-application agent that reads your resume and a job description, scores your fit,
-and drafts a tailored resume that is **verified to contain no skill you don't have**.
-Built phase by phase to learn agentic AI properly.
+An agentic AI system that reads your resume and a job description, scores your fit, tailors your resume
+bullets **with verified honesty** (no invented skills or numbers), drafts a recruiter email, and **waits for
+your approval** before saving anything. Built phase by phase to learn agentic AI engineering properly.
 
-| Phase | Status | What it adds |
+**Stack:** TypeScript · Node.js · LangGraph.js · Groq (any OpenAI-compatible LLM) · MySQL · Zod · MCP · Docker · GitHub Actions
+
+![Career Copilot UI: every agent step runs live with an explanation](docs/images/ui-overview.png)
+
+> 📘 **Interview prep:** [docs/INTERVIEW_QA.md](docs/INTERVIEW_QA.md) has 70+ agentic AI interview questions,
+> from fresher to advanced, each answered with reference to this codebase.
+
+---
+
+## What it does
+
+```mermaid
+flowchart TD
+  A([Resume + job description]) --> L[load_inputs<br/>LLM: parse both, load preferences]
+  L --> M[match_skills<br/>memory first, LLM only if unknown]
+  M --> S[score_fit<br/>code: 0-100 score]
+  S -->|score ≥ threshold, not blocked| E[retrieve_evidence<br/>code: real resume lines]
+  S -->|below threshold or blocked| SA
+  E --> T[tailor_resume<br/>LLM: grounded bullets]
+  T --> C[critic<br/>code: no fake skills or numbers]
+  C -->|fail, attempts left| T
+  C -->|still failing| SA
+  C -->|pass| O[draft_outreach<br/>LLM: recruiter email]
+  O --> H{{human_review<br/>YOU approve / edit / reject}}
+  H --> SA[save_application<br/>code: tracker + Gmail link]
+  SA --> R[build_report<br/>code]
+  R --> Z([END])
+  classDef llm fill:#efedfd,stroke:#5b4fd6,color:#26215c
+  classDef code fill:#e3f4ee,stroke:#0f7a5c,color:#04342c
+  classDef you fill:#fdf3dd,stroke:#7a4e06,color:#412402
+  class L,M,T,O llm
+  class S,E,C,SA,R code
+  class H you
+```
+
+Purple = LLM call · green = plain code · yellow = the graph pauses for you. Every step is checkpointed to MySQL.
+
+Design rule used everywhere: **the LLM does only what needs language understanding; anything checkable is
+plain code** (scoring, verification, routing). That keeps the agent cheap, predictable and testable.
+
+| Phase | What it adds | Key files |
 |---|---|---|
-| 1. Raw agent loop | ✅ | Tool calling without a framework, guardrails, tracing |
-| 2. LangGraph | ✅ | State machine, conditional routing, critic loop, SQLite checkpointing, crash-resume |
-| 3. Human-in-the-loop + actions | ✅ | Approval with `interrupt()`, outreach email, Gmail compose link, applications tracker in MySQL |
-| 4. Memory + grounding | ✅ | Learned skill equivalences (LLM-proposed, validated, stored in MySQL), preferences, evidence retrieval, invented-metric check |
-| 5. Evals + observability | ✅ | Labeled eval set + harness with quality gates and regression diff, LLM-as-judge, per-call tracing (tokens, latency, cost) in MySQL |
-| 6. MCP + UI + deploy | ⏳ | MCP server, Next.js streaming UI, Docker on OCI |
+| 1. Raw agent loop | Tool calling without a framework, zod-validated tools, guardrails (step/token budget, path sandbox), tracing | `src/agent/loop.ts`, `src/tools/` |
+| 2. LangGraph | State machine, conditional routing, critic loop, checkpointing, crash-resume, custom **MySQL checkpointer** | `src/graph/`, `src/db/mysqlSaver.ts` |
+| 3. Human-in-the-loop | `interrupt()` approval, outreach email, applications tracker | `src/graph/hitl.ts`, `src/db/appStore.ts` |
+| 4. Memory + grounding | Learned skill equivalences, preferences, evidence retrieval, invented-metric check | `src/graph/memory.ts`, `src/graph/critic.ts` |
+| 5. Evals + observability | Labeled eval set, quality gates, regression diff, LLM-as-judge, per-call tracing with cost | `src/evals/`, `src/llm/trace.ts` |
+| 6. MCP + deploy | MCP server (use it from Claude Desktop), Docker + MySQL compose, CI | `src/mcp/`, `Dockerfile`, `.github/workflows/ci.yml` |
 
-## Phase 5: evals and observability
+### Screenshots
 
-**Tracing:** every LLM call is stored in the `llm_calls` table with run id, graph node, model, tokens, latency and
-errors (AsyncLocalStorage carries the run/node context). `npm run traces` lists runs; `npm run traces -- <run id>`
-shows the per-node breakdown. The UI shows calls, tokens, cost and the slowest step for each run.
+The critic rejects a hallucinated skill and the writer fixes it on the next attempt (the agent loop):
 
-**Evals:** `data/evals/cases.json` holds labeled cases (gold must-have skills + the verdict a human recruiter would
-give). `npm run eval` runs the full agent on every case (auto-approve) and measures:
+![Critic loop](docs/images/ui-critic-loop.png)
 
-| Metric | What it checks |
-|---|---|
-| JD must-have recall / precision | Did the Reader extract the right skills? |
-| Verdict accuracy | Does the score agree with a human? |
-| Critic pass rate, avg attempts | How often the Writer needs fixing |
-| Unsupported claims shipped | Safety: must be 0 |
-| Judge relevance / specificity / honesty | LLM-as-judge (set `JUDGE_MODEL` for a different model) |
-| Tokens, latency, cost per job | Efficiency |
+The graph pauses at `interrupt()` until you approve, edit or reject the email:
 
-It compares with the previous run (regression diff), writes `evals/results/latest.md`, and exits 1 if a quality gate fails.
+![Human approval](docs/images/ui-approval.png)
 
-## Phase 4: memory and grounding
+Final report and applications tracker:
 
-- **Skill memory** (`match_skills`): JD skills that rules can't match (JD "sql" vs resume "mysql") are looked up in
-  the `skill_matches` table first. Unknown ones go to the LLM in one call; its answers are validated (it may only pick
-  skills that exist on both sides) and stored, so the next run needs no LLM call.
-- **Preferences** (`preferences` table): your fit threshold and blocked companies.
-- **Grounding** (`retrieve_evidence`): the Writer gets the real resume lines for the matched skills, and the Critic
-  rejects any number (40%, 3x...) that does not appear in the resume.
+![Report](docs/images/ui-report.png)
+
+<sub>Screenshots use the built-in mock LLM and synthetic sample data.</sub>
+
+---
+
+## Quick start
 
 ```bash
-npm run prefs                         # show preferences + learned skills
-npm run prefs -- threshold 70
-npm run prefs -- block "Some Company"
-npm run prefs -- forget sql mysql
-```
-
-## Phase 3: human-in-the-loop
-
-After the critic passes, the agent drafts a recruiter email, then **pauses** (`interrupt()`) and saves its state.
-You approve, edit or reject (CLI prompt or the approval card in the UI). Only then does it save the application
-to the tracker and prepare a Gmail compose link. **The agent never sends email itself.**
-
-```bash
-npm run agent              # pauses and asks you in the terminal
-npm run agent -- --yes     # auto-approve (no pause)
-npm run apps               # show the applications tracker
-```
-
-## Phase 2: the graph
-
-```
-START -> load_inputs -> score_fit --(score >= FIT_THRESHOLD)--> tailor_resume -> critic
-                                   \--(below)--> build_report                     |   ^
-                                                     ^------- PASS ---------------+   | FAIL and attempts < MAX_REVISIONS
-build_report -> END                                                                    +---
-```
-
-- `load_inputs`, `score_fit`, `build_report`: **workflow** steps (order is known, no LLM decides it)
-- `tailor_resume`: the only creative LLM step
-- `critic`: **deterministic** verifier, rejects any draft that claims a missing skill, and loops back with feedback (bounded)
-- Every node is checkpointed to MySQL (custom saver), so a crashed run resumes without redoing finished nodes
-
-### Live UI (step-by-step dekhne ke liye)
-```bash
-npm run ui        # then open http://localhost:3000
-```
-Upload your resume (.pdf/.txt), paste a JD, and watch every node run live with an explanation:
-Reader (LLM) -> Scorer (code) -> decision -> Writer (LLM) <-> Critic (code) loop -> Report.
-The server streams LangGraph `updates` to the browser as NDJSON. Uploads are saved in `data/uploads/` (git-ignored).
-
-### Database: MySQL
-Every step of every run is saved to MySQL, so runs can be resumed after a crash.
-LangGraph has no official MySQL checkpointer, so this project implements one
-(`src/db/mysqlSaver.ts`, ported from the official SQLite saver; works on MySQL 8+ and MariaDB 10.5+).
-
-```bash
-# in .env
-MYSQL_URL=mysql://root:your_password@localhost:3306/career_copilot
-npm run db:setup      # creates the database and tables (checkpoints, writes)
-```
-Without `MYSQL_URL`, the app falls back to a local SQLite file so you can still try it.
-
-MySQL 8 login (`caching_sha2_password`): on `localhost` the client is allowed to fetch the server's
-public key automatically. For a remote database set `MYSQL_SSL=true` so the connection uses TLS.
-
-### Setup (Groq free tier)
-1. Get a free key at https://console.groq.com/keys
-2. `cp .env.example .env` and paste it into `LLM_API_KEY`
-3. `npm run check:llm` checks the key, lists models and tests tool calling
-
-Any OpenAI-compatible provider (Cerebras, OpenAI, Ollama) works by changing `LLM_BASE_URL` and `LLM_MODEL`.
-Free-tier 429 rate limits are retried automatically with backoff.
-
-```bash
-npm run agent                                   # Phase 2 graph (default)
-npm run agent -- --resume-thread run-123        # resume a crashed/stopped run
-npm run agent:loop                              # Phase 1 raw loop, for comparison
-npm test                                        # unit + e2e tests, NO API key needed (mock LLM)
-```
-
-# Phase 1 (raw agent loop)
-
-Phase 1 deliberately uses **no agent framework**, so you see exactly how an agent works.
-
-## Run
-
-```bash
+git clone https://github.com/prafulk9155/career-copilot && cd career-copilot
 npm install
-cp .env.example .env        # add your provider URL, key, model (must support tool calling)
-npm run test:tools          # offline tests, no API key needed
-npm run agent:loop          # Phase 1 loop: data/resume.txt + data/jds/1.txt
-npm run agent:loop -- --resume data/my_resume.pdf --jd data/jds/2.txt
+cp .env.example .env          # add your free Groq key: https://console.groq.com/keys
+npm run check:llm             # verifies the key, lists models, tests tool calling
+npm test                      # unit + e2e tests with a mock LLM (no key needed)
+npm run ui                    # http://localhost:3000
 ```
 
-Every run writes a step-by-step trace to `traces/<run>.jsonl`.
+### Database (MySQL)
 
-## Structure
-
-```
-src/
-  llm/client.ts        provider-agnostic OpenAI-compatible client + token meter
-  llm/structured.ts    JSON output validated by zod, with self-correction retry
-  tools/parseResume.ts LLM-as-a-tool: resume -> skills/years/roles (cached)
-  tools/analyzeJd.ts   LLM-as-a-tool: JD -> required / nice-to-have skills
-  tools/scoreFit.ts    DETERMINISTIC scoring (no LLM)
-  tools/safePath.ts    guardrail: tools can only read ./data
-  tools/index.ts       tool registry (single source of truth)
-  agent/loop.ts        the agent loop: steps, budget, parallel tools, error-as-result, tracing
-  cli.ts               entry point
+```bash
+# .env
+MYSQL_URL=mysql://root:your_password@localhost:3306/career_copilot
+npm run db:setup              # creates the database and all tables
 ```
 
-## Phase 1 guardrails
-- `MAX_STEPS` step limit
-- `MAX_TOTAL_TOKENS` token budget
-- Tool args validated with zod; errors returned to the model, not thrown
-- File access restricted to `./data`
+Without `MYSQL_URL` everything falls back to one local SQLite file, so the project runs anywhere.
+Remote MySQL? Set `MYSQL_SSL=true` (see "MySQL 8 login" below).
 
-## Known limitations (fixed in later phases)
-- Skill matching is alias-based ("llm apis" != "llm") -> fixed in Phase 2/4 (whole-word rules + learned memory)
-- No evals -> Phase 5
+| Table | Purpose |
+|---|---|
+| `checkpoints`, `writes` | LangGraph state after every node (resume after crash / approval pause) |
+| `applications` | Tracker: one row per evaluated job, with status and your decision |
+| `skill_matches` | Long-term memory: learned skill equivalences |
+| `preferences` | Your threshold and blocked companies |
+| `llm_calls` | Observability: one row per LLM call (node, tokens, latency, errors) |
+
+---
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run ui` | Web UI: upload resume, paste JD, watch every node run live, approve the email |
+| `npm run agent -- --resume data/me.pdf --jd data/jds/2.txt` | Same agent in the terminal (asks for approval) |
+| `npm run agent -- --yes` | Auto-approve (no pause) |
+| `npm run agent -- --resume-thread <id>` | Resume a crashed or paused run |
+| `npm run agent:loop` | Phase 1 raw loop, for comparison |
+| `npm run apps` | Applications tracker |
+| `npm run prefs` / `prefs -- threshold 70` / `prefs -- block "Company"` / `prefs -- forget sql mysql` | Preferences and memory |
+| `npm run traces` / `traces -- <run id>` | LLM calls, tokens, latency and cost per run / per node |
+| `npm run eval` | Run the eval set against the real LLM, compare with the last run, enforce gates |
+| `npm run mcp` | Start the MCP server (stdio) |
+| `npm test`, `test:mcp`, `eval:mock` | Tests that need no API key (also run in CI) |
+
+---
+
+## Phase details
+
+### Phase 1: raw agent loop
+A `while` loop around tool calling, without a framework, so every moving part is visible: tool registry (one zod
+schema → LLM schema + validation), parallel tool calls with **results kept in call order**, error-as-result
+(tool errors go back to the model so it can fix its own call), step and token budgets, and a path sandbox
+(tools may only read `./data`, because tool arguments come from the model and are untrusted).
+
+### Phase 2: LangGraph state machine
+Known steps are workflow nodes; only tailoring is creative. The critic is **deterministic code**: the rule
+"never claim a skill you don't have" is checkable, so it is 100% reliable and free. The loop is bounded
+(`MAX_REVISIONS`). Every node is checkpointed, so a crashed run resumes without repeating finished (paid) steps.
+LangGraph has no official MySQL checkpointer, so `src/db/mysqlSaver.ts` implements one (ported from the official
+SQLite saver; tested on MySQL-compatible MariaDB and in CI on MySQL 8).
+
+### Phase 3: human-in-the-loop
+`human_review` calls `interrupt()`: the graph stops, state is saved, and the run can be resumed minutes or days
+later from any process with `Command({ resume: decision })`. On resume the node **re-runs from the top**, so it
+contains no LLM call or side effect. The human's decision is validated with zod. The agent never sends email; it
+prepares a Gmail compose link.
+
+### Phase 4: memory and grounding
+- **Skill memory:** rules first (free), then the `skill_matches` table, then one LLM call for the unknown ones.
+  The LLM answer is validated (it may only pick skills that exist on both sides) and stored, positive and negative,
+  so the next run needs no call.
+- **Preferences:** threshold and blocked companies, read at the start of every run.
+- **Grounding:** the Writer gets the real resume lines for the matched skills; the Critic rejects any number that
+  is not in the resume.
+
+### Phase 5: evals and observability
+`chat()` in `src/llm/trace.ts` wraps every LLM call; `AsyncLocalStorage` carries the run id and node name, so spans
+are tagged without passing context around. `npm run eval` runs labeled cases (`data/evals/cases.json`) and reports:
+JD must-have recall/precision vs gold labels, verdict accuracy vs a human label, critic pass rate, unsupported
+claims shipped (gate: 0), LLM-judge scores (relevance / specificity / honesty), tokens, latency and cost. It diffs
+against the previous run and exits 1 if a gate fails.
+
+### Phase 6: MCP server, Docker, CI
+**MCP tools:** `evaluate_job` (runs until the approval pause and returns the draft), `approve_outreach` (only after
+the user decides), `list_applications`, `run_stats`. Human-in-the-loop survives MCP: the calling model is told
+never to approve on its own. All logging goes to stderr because stdout carries the protocol.
+
+Claude Desktop (`claude_desktop_config.json`):
+```json
+{
+  "mcpServers": {
+    "career-copilot": {
+      "command": "npx",
+      "args": ["-y", "tsx", "D:/praful/idea/my-app/career-copilot/src/mcp/server.ts"]
+    }
+  }
+}
+```
+The server switches to the project folder itself, so `.env` and `data/` are found.
+
+**Docker (app + MySQL 8.4):**
+```bash
+docker compose up -d --build        # UI on http://localhost:3000
+```
+The UI port is bound to `127.0.0.1` because the UI has no login; on a server use an SSH tunnel
+(`ssh -L 3000:localhost:3000 user@server`) or a reverse proxy with authentication.
+
+**CI** (`.github/workflows/ci.yml`): typecheck, unit + e2e (SQLite), e2e on a MySQL 8 service, MCP stdio test, and
+the eval harness with gates, all with a mock LLM, so CI needs no API key.
+
+---
+
+## Configuration (.env)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LLM_BASE_URL` | Groq | Any OpenAI-compatible endpoint (Groq, Cerebras, OpenAI, Ollama) |
+| `LLM_API_KEY`, `LLM_MODEL` | – / `openai/gpt-oss-120b` | Credentials and model (must support tool calling) |
+| `MYSQL_URL` | empty → SQLite | `mysql://USER:PASSWORD@HOST:PORT/DATABASE` |
+| `MYSQL_SSL` | `false` | TLS for remote MySQL |
+| `FIT_THRESHOLD`, `MAX_REVISIONS` | `60`, `2` | Defaults; `npm run prefs` overrides the threshold |
+| `LLM_PRICE_IN_PER_M`, `LLM_PRICE_OUT_PER_M` | `0` | Cost estimate per 1M tokens |
+| `JUDGE_MODEL` | `LLM_MODEL` | Model for the eval judge |
+
+**MySQL 8 login (`caching_sha2_password`):** without TLS, the client must fetch the server's RSA key on first login.
+That is allowed automatically only for `localhost` (no network hop). For a remote server use `MYSQL_SSL=true`.
+Don't switch users to `mysql_native_password`: it is the weaker, deprecated method.
+
+---
+
+## Testing without an API key
+
+`src/dev/mockLlm.ts` is a scripted OpenAI-compatible server. The tests use it to prove:
+- a crash mid-run is checkpointed and resumed **without repeating finished LLM calls**,
+- a hallucinated skill is rejected by the critic and fixed on the next attempt,
+- the graph pauses for approval; approve / edit / reject / invalid decisions behave correctly,
+- skill memory is learned once and reused (no second LLM call),
+- blocked companies are skipped, every LLM call is traced with its node,
+- the MCP server works over real stdio.
+
+## Known limitations / next steps
+- Skill matching is lexical + learned memory; embeddings would generalise further.
+- The eval set is small (6 cases) and synthetic; real numbers need real JDs and labels.
+- The UI has no authentication (bound to localhost on purpose).
+- The eval already shows one calibration gap: a 50%-match full-stack job scores "weak" where a recruiter would say
+  "stretch". That is a scoring-weights question to tune with more labeled data, not something to hide.
+
+All sample resumes and job descriptions in `data/` are synthetic.

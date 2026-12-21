@@ -1,0 +1,39 @@
+# One command to run everything: docker compose up -d --build   ->  http://localhost:3000
+# Put LLM_API_KEY (and optionally MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD) in .env first.
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_root}
+      MYSQL_DATABASE: career_copilot
+      MYSQL_USER: copilot
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MYSQL_URL: mysql://copilot:${MYSQL_PASSWORD:-change_me}@mysql:3306/career_copilot
+      # MySQL 8 login over the PRIVATE docker network (no internet hop), so fetching the server key is acceptable here.
+      MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
+    ports:
+      # Bound to localhost only: the UI has no login. On a server, reach it through an SSH tunnel
+      # (ssh -L 3000:localhost:3000 user@server) or put it behind a reverse proxy with auth.
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
