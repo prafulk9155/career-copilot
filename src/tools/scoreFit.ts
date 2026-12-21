@@ -38,3 +38,5 @@ export function scoreFit(raw: unknown) {
     expPenalty,
   };
 }
+
+export type FitResult = ReturnType<typeof scoreFit>;

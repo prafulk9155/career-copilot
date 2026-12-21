@@ -16,7 +16,9 @@ const JdProfile = z.object({
   yearsRequired: z.number().nullable(),
 });
 
-export async function analyzeJd(raw: unknown) {
+export type JdResult = z.infer<typeof JdProfile>;
+
+export async function analyzeJd(raw: unknown): Promise<JdResult> {
   const { path } = AnalyzeJdInput.parse(raw);
   const text = (await readText(path)).slice(0, 8000);
   const jd = await structured(

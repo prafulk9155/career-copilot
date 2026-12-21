@@ -1,0 +1,32 @@
+import { Annotation } from "@langchain/langgraph";
+import type { ResumeResult } from "../tools/parseResume.js";
+import type { JdResult } from "../tools/analyzeJd.js";
+import type { FitResult } from "../tools/scoreFit.js";
+
+export type Draft = { summary: string; bullets: string[] };
+export type Critique = { ok: boolean; issues: string[] };
+
+// "last write wins" reducer for plain fields
+const last = <T>(init: () => T) => Annotation<T>({ reducer: (_old, next) => next, default: init });
+
+/**
+ * The graph's STATE = everything the agent knows at any moment.
+ * Every node reads state and returns a PARTIAL update; LangGraph merges it
+ * and saves a checkpoint after each node (that is how resume-after-crash works).
+ * Note: node names must not equal state keys (e.g. node "build_report", key "report").
+ */
+export const CopilotState = Annotation.Root({
+  resumePath: last<string>(() => ""),
+  jdPath: last<string>(() => ""),
+  resume: last<ResumeResult | null>(() => null),
+  jd: last<JdResult | null>(() => null),
+  fit: last<FitResult | null>(() => null),
+  draft: last<Draft | null>(() => null),
+  critique: last<Critique | null>(() => null),
+  attempts: last<number>(() => 0),
+  report: last<string>(() => ""),
+  // append-only reducer: every node adds a log line, nothing is overwritten
+  log: Annotation<string[]>({ reducer: (a, b) => a.concat(b), default: () => [] }),
+});
+
+export type State = typeof CopilotState.State;

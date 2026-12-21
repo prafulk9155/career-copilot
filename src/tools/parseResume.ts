@@ -13,11 +13,13 @@ const ResumeProfile = z.object({
   recentRoles: z.array(z.string()),
 });
 
-const cache = new Map<string, unknown>(); // same resume twice in a run = zero extra tokens
+export type ResumeResult = z.infer<typeof ResumeProfile>;
+const cache = new Map<string, ResumeResult>(); // same resume twice in a run = zero extra tokens
 
-export async function parseResume(raw: unknown) {
+export async function parseResume(raw: unknown): Promise<ResumeResult> {
   const { path } = ParseResumeInput.parse(raw);
-  if (cache.has(path)) return cache.get(path);
+  const hit = cache.get(path);
+  if (hit) return hit;
 
   const text = (await readText(path)).slice(0, 12000); // cap input size = cap cost
   const profile = await structured(

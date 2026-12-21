@@ -4,6 +4,7 @@ import { scoreFit } from "./scoreFit.js";
 import { safePath } from "./safePath.js";
 import { readText } from "./readText.js";
 import { toolDefs } from "./index.js";
+import { critique } from "../graph/critic.js";
 
 const r = scoreFit({
   resumeSkills: ["JS", "ReactJS", "Node", "MongoDB", "Docker"],
@@ -26,4 +27,14 @@ console.log("readText OK:", jd.length, "chars");
 
 assert.equal(toolDefs.length, 3);
 console.log("toolDefs OK:", toolDefs.map((t) => t.function.name).join(", "));
-console.log("\nAll Phase 1 self-tests passed.");
+const bad = critique(
+  { summary: "Engineer", bullets: ["Built APIs in Node", "Designed PostgreSQL schemas", "Shipped React apps"] },
+  ["node.js", "react"], ["postgresql", "react", "go"],
+);
+assert.equal(bad.ok, false);
+assert.equal(bad.issues.length, 1); // postgresql flagged; "go" must NOT match inside other words
+const good = critique({ summary: "Engineer", bullets: ["a", "b", "c"] }, ["react"], ["postgresql"]);
+assert.equal(good.ok, true);
+console.log("critic OK:", bad.issues);
+
+console.log("\nAll self-tests passed.");
