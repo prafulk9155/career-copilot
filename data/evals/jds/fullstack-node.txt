@@ -1,0 +1,12 @@
+Full Stack Engineer (Node.js) — Orbit Commerce, Gurugram
+
+Must have
+- 4+ years of full stack development
+- JavaScript and TypeScript
+- React
+- Node.js
+- PostgreSQL
+- Docker
+
+Nice to have
+- AWS

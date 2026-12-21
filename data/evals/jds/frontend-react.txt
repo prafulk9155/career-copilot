@@ -1,0 +1,12 @@
+Frontend Engineer (React) — Lumen Health, Pune
+
+Must have
+- 3+ years building web apps
+- React and TypeScript
+- Next.js
+- CSS and responsive design
+- Jest or similar testing
+
+Nice to have
+- GraphQL
+- Storybook

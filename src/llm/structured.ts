@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { llm, MODEL, track } from "./client.js";
+import { chat } from "./trace.js";
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
@@ -15,6 +15,7 @@ export async function structured<T>(
   system: string,
   user: string,
   retries = 1,
+  model?: string,
 ): Promise<T> {
   const messages: Msg[] = [
     { role: "system", content: `${system}\nReturn ONLY valid JSON. No prose, no markdown.` },
@@ -22,8 +23,7 @@ export async function structured<T>(
   ];
   let lastErr = "";
   for (let attempt = 0; attempt <= retries; attempt++) {
-    const res = await llm.chat.completions.create({ model: MODEL, messages, temperature: 0 });
-    track(res.usage);
+    const res = await chat({ messages, temperature: 0, ...(model ? { model } : {}) });
     const raw = res.choices[0]?.message?.content ?? "";
     try {
       return schema.parse(JSON.parse(stripFences(raw)));

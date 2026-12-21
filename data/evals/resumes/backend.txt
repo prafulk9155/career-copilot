@@ -1,0 +1,13 @@
+SYNTHETIC EVAL RESUME — Backend Engineer, 5 years
+
+Skills: Java, Spring Boot, MySQL, Redis, Kafka, Docker, Kubernetes, AWS, REST APIs, Microservices, Git, Linux
+
+Experience
+Backend Engineer, Northwind Payments (2021 - present)
+Designed Spring Boot microservices in Java handling 2 million transactions per day.
+Introduced Kafka event streaming between payment and ledger services.
+Tuned MySQL indexes and added Redis caching, cutting p95 latency from 480 ms to 120 ms.
+Deployed services with Docker on Kubernetes in AWS.
+
+Software Engineer, Tealbyte (2020 - 2021)
+Built REST APIs in Java and maintained Linux build servers with Git-based workflows.

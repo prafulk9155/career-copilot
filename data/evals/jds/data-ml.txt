@@ -1,0 +1,12 @@
+Machine Learning Engineer — Quanta Labs, Hyderabad
+
+Must have
+- 3+ years in data or ML roles
+- Python
+- PyTorch
+- Pandas
+- SQL
+- Spark
+
+Nice to have
+- Airflow
