@@ -1,0 +1,9 @@
+SAMPLE RESUME (replace with your own resume.pdf or resume.txt)
+
+Full Stack Developer — 4 years
+
+Skills: JavaScript, TypeScript, Angular, React, Node.js, Express, MongoDB, MySQL, REST APIs, Git, Docker, RAG, LLM APIs, Linux
+
+Experience
+- Full Stack Engineer (2025–present): built AI search and document-level AI features using LLM APIs and a RAG pipeline; Angular front-end, Node.js services.
+- Project Engineer (2021–2025): built and maintained web platforms with Angular, Node.js and MySQL; set up Docker-based deployments.

@@ -1,0 +1,29 @@
+// Runs WITHOUT any API key: tests the deterministic parts.
+import assert from "node:assert/strict";
+import { scoreFit } from "./scoreFit.js";
+import { safePath } from "./safePath.js";
+import { readText } from "./readText.js";
+import { toolDefs } from "./index.js";
+
+const r = scoreFit({
+  resumeSkills: ["JS", "ReactJS", "Node", "MongoDB", "Docker"],
+  jdRequired: ["javascript", "react", "node.js", "postgresql"],
+  jdNiceToHave: ["docker", "kubernetes"],
+  yearsExperience: 4,
+  yearsRequired: 5,
+});
+assert.deepEqual(r.matched, ["javascript", "react", "node.js"]);
+assert.deepEqual(r.missing, ["postgresql"]);
+assert.equal(r.score, 65); // 60 + 10 - 5
+console.log("score_fit OK:", r);
+
+assert.throws(() => safePath("../../etc/passwd"));
+console.log("safePath blocks traversal OK");
+
+const jd = await readText("data/jds/1.txt");
+assert.ok(jd.length > 100);
+console.log("readText OK:", jd.length, "chars");
+
+assert.equal(toolDefs.length, 3);
+console.log("toolDefs OK:", toolDefs.map((t) => t.function.name).join(", "));
+console.log("\nAll Phase 1 self-tests passed.");

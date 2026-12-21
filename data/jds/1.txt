@@ -1,0 +1,20 @@
+Senior Full Stack Engineer (AI Products) — Acme Labs, Bengaluru (Hybrid)
+
+About the role
+We are building AI-powered search and assistant features for millions of users. You will own features end to end, from React UI to Node.js services and LLM integrations.
+
+Must have
+- 5+ years of professional software development
+- Strong JavaScript / TypeScript
+- React (or Angular) for production front-ends
+- Node.js REST API development
+- PostgreSQL or MongoDB
+- Experience integrating LLM APIs (OpenAI, Anthropic, or open-source models)
+- Git and CI/CD
+
+Nice to have
+- RAG pipelines and vector databases
+- Agent frameworks such as LangGraph
+- Docker and Kubernetes
+- AWS or any cloud
+- Observability (OpenTelemetry, Langfuse)
