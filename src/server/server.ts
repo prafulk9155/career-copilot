@@ -1,5 +1,6 @@
 // Live UI server: npm run ui  ->  http://localhost:3000
 // Streams every graph step to the browser as it happens (NDJSON over HTTP).
+import { randomUUID } from "node:crypto";
 import http from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -11,6 +12,7 @@ import { ReviewDecision } from "../graph/hitl.js";
 import { MAX_REVISIONS } from "../graph/nodes.js";
 import { costUsd } from "../llm/trace.js";
 import { openDb } from "../db/index.js";
+import { clientIp, DEMO, demoLimiter, DemoLimitError } from "./demo.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_UPLOAD = 6 * 1024 * 1024; // 6 MB JSON body (resume as base64)
@@ -29,7 +31,7 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX_UPLOAD) { reject(new Error("File too large (max ~4 MB)")); req.destroy(); return; }
+      if (size > (DEMO ? 32 * 1024 : MAX_UPLOAD)) { reject(new Error("File too large (max ~4 MB)")); req.destroy(); return; }
       chunks.push(c);
     });
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
@@ -76,6 +78,14 @@ async function streamRun(input: unknown, threadId: string, send: Send) {
   }
 }
 
+// Locally the real error helps; on the public demo it could reveal internals, so it only goes to the log.
+function publicMessage(e: unknown): string {
+  const message = e instanceof Error ? e.message : String(e);
+  if (!DEMO || e instanceof DemoLimitError || message.startsWith("The live demo")) return message;
+  console.error("run failed:", e);
+  return "This run failed. The free AI quota may be used up; please try again later.";
+}
+
 function ndjson(res: http.ServerResponse): Send {
   res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-cache" });
   return (o) => res.write(JSON.stringify(o) + "\n");
@@ -83,15 +93,19 @@ function ndjson(res: http.ServerResponse): Send {
 
 async function handleRun(req: http.IncomingMessage, res: http.ServerResponse) {
   const send = ndjson(res);
-  const id = `ui-${Date.now()}`;
+  const id = `ui-${randomUUID()}`; // unguessable: it is all that is needed to resume a run
   try {
     const body = JSON.parse(await readBody(req)) as RunBody;
+    if (DEMO) {
+      if (!body.sample) throw new Error("The live demo runs with the sample resume and job only.");
+      demoLimiter.take(clientIp(req));
+    }
     const input = await prepareInputs(body, id);
     send({ type: "start", threadId: id, threshold: (await db.store.getPrefs()).fitThreshold, maxRevisions: MAX_REVISIONS, input });
     send({ type: "next", nodes: ["load_inputs"] });
     await streamRun(input, id, send);
   } catch (e) {
-    send({ type: "error", message: e instanceof Error ? e.message : String(e) });
+    send({ type: "error", message: publicMessage(e) });
   }
   res.end();
 }
@@ -101,13 +115,13 @@ async function handleResume(req: http.IncomingMessage, res: http.ServerResponse)
   const send = ndjson(res);
   try {
     const body = JSON.parse(await readBody(req)) as { threadId?: string; decision?: unknown };
-    if (!body.threadId || !/^ui-\d+$/.test(body.threadId)) throw new Error("Invalid threadId");
+    if (!body.threadId || !/^ui-[0-9a-f-]{36}$/.test(body.threadId)) throw new Error("Invalid threadId");
     const decision = ReviewDecision.parse(body.decision);
     const snap = await graph.getState({ configurable: { thread_id: body.threadId } });
     if (!snap.next.includes("human_review")) throw new Error("This run is not waiting for approval");
     await streamRun(new Command({ resume: decision }), body.threadId, send);
   } catch (e) {
-    send({ type: "error", message: e instanceof Error ? e.message : String(e) });
+    send({ type: "error", message: publicMessage(e) });
   }
   res.end();
 }
@@ -122,13 +136,20 @@ http
       }
       if (req.method === "GET" && req.url === "/api/applications") {
         res.writeHead(200, { "content-type": "application/json" });
-        return res.end(JSON.stringify(await db.store.listApplications(50)));
+        // The tracker holds what other visitors typed, so the public demo does not show it.
+        return res.end(JSON.stringify(DEMO ? [] : await db.store.listApplications(50)));
       }
+      if (req.method === "GET" && req.url === "/api/config") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ demo: DEMO }));
+      }
+      if (req.method === "GET" && req.url === "/health") return void res.writeHead(200).end("ok");
       if (req.method === "POST" && req.url === "/api/run") return await handleRun(req, res);
       if (req.method === "POST" && req.url === "/api/resume") return await handleResume(req, res);
       res.writeHead(404).end("Not found");
     } catch (e) {
-      res.writeHead(500).end(String(e));
+      console.error("request failed:", e);
+      res.writeHead(500).end("Internal error");
     }
   })
   .listen(PORT, () => {
