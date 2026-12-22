@@ -97,11 +97,12 @@
 <body>
 <header>
   <h1>Career Copilot: watch the agent work, step by step</h1>
-  <p>Upload a resume and paste a job description. Each step of the agent runs live, with an explanation of what it does.</p>
+  <p id="intro">Upload a resume and paste a job description. Each step of the agent runs live, with an explanation of what it does.</p>
 </header>
 
 <main>
   <section class="panel sticky" aria-label="Input">
+    <div id="own-input">
     <label for="resume">1. Your resume (.pdf or .txt)</label>
     <input id="resume" type="file" accept=".pdf,.txt">
     <p class="hint">Use a PDF with selectable text (not a scanned image).</p>
@@ -110,6 +111,7 @@
     <textarea id="jd" placeholder="Copy the full job description from LinkedIn, Naukri or a careers page and paste it here..."></textarea>
 
     <button class="primary" id="run">Run agent</button>
+    </div>
     <button class="link" id="sample">Or try it first with the sample resume and job</button>
     <div class="err" id="err" aria-live="polite"></div>
 
@@ -447,6 +449,15 @@ $("#ap-reject").addEventListener("click", () => decide("reject"));
 loadApps();
 $("#run").addEventListener("click", () => run(false));
 $("#sample").addEventListener("click", () => run(true));
+
+// Public demo: sample input only (see src/server/demo.ts).
+fetch("/api/config").then((r) => r.json()).then(({ demo }) => {
+  if (!demo) return;
+  $("#own-input").hidden = true;
+  $("#sample").className = "primary";
+  $("#sample").textContent = "Run the agent on a sample resume and job";
+  $("#intro").innerHTML = 'Live demo with a sample resume and job. Each step runs for real, and the agent waits for your approval. <a href="https://github.com/prafulk9155/career-copilot">Source code</a>';
+}).catch(() => {});
 </script>
 </body>
 </html>
