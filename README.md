@@ -8,9 +8,6 @@ your approval** before saving anything. Built phase by phase to learn agentic AI
 
 ![Career Copilot UI: every agent step runs live with an explanation](docs/images/ui-overview.png)
 
-> 📘 **Interview prep:** [docs/INTERVIEW_QA.md](docs/INTERVIEW_QA.md) has 70+ agentic AI interview questions,
-> from fresher to advanced, each answered with reference to this codebase.
-
 ---
 
 ## What it does
@@ -168,7 +165,7 @@ Claude Desktop (`claude_desktop_config.json`):
   "mcpServers": {
     "career-copilot": {
       "command": "npx",
-      "args": ["-y", "tsx", "D:/praful/idea/my-app/career-copilot/src/mcp/server.ts"]
+      "args": ["-y", "tsx", "/absolute/path/to/career-copilot/src/mcp/server.ts"]
     }
   }
 }
@@ -223,3 +220,9 @@ Don't switch users to `mysql_native_password`: it is the weaker, deprecated meth
   "stretch". That is a scoring-weights question to tune with more labeled data, not something to hide.
 
 All sample resumes and job descriptions in `data/` are synthetic.
+
+## Further reading
+[docs/INTERVIEW_QA.md](docs/INTERVIEW_QA.md): 70+ agentic AI questions, answered with reference to this codebase.
+
+## License
+[MIT](LICENSE)
