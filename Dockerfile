@@ -9,7 +9,7 @@ RUN npm ci
 # ---- runtime: small image, no compilers, non-root user ----
 FROM node:22-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000
+ENV NODE_ENV=production PORT=3000 CHECKPOINT_DB=/app/data/checkpoints.sqlite
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json tsconfig.json ./
 COPY --chown=node:node src ./src
