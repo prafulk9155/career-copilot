@@ -1,12 +1,39 @@
 {
-  "description": "Labeled eval cases. 'required' = the must-have skills a human reads in the JD (gold label). 'verdict' = the fit a human recruiter would give.",
-  "gates": { "jdRecall": 0.8, "verdictAccuracy": 0.6, "criticPassRate": 0.8, "maxInventedClaims": 0 },
+  "description": "Labeled eval cases (synthetic). 'required' = the must-have skills a human reads in the JD (gold label). 'verdict' = the fit a human recruiter would give, see labelGuide.",
+  "labelGuide": {
+    "strong": "Would shortlist: the core skills of the role are there, at most one must-have is missing, and experience is within a year of the ask.",
+    "stretch": "Worth a conversation: about half or more of the must-haves, or a good skill match with a core skill or several years of experience missing.",
+    "weak": "Would not shortlist: a different kind of role, or most of the must-haves are missing."
+  },
+  "gates": { "jdRecall": 0.8, "verdictAccuracy": 0.75, "criticPassRate": 0.8, "maxInventedClaims": 0 },
   "cases": [
-    { "id": "fe-react",     "resume": "data/evals/resumes/frontend.txt", "jd": "data/evals/jds/frontend-react.txt", "required": ["react", "typescript", "next.js", "css", "jest"], "verdict": "strong" },
-    { "id": "be-java",      "resume": "data/evals/resumes/backend.txt",  "jd": "data/evals/jds/backend-java.txt",   "required": ["java", "spring boot", "mysql", "kafka", "docker"], "verdict": "strong" },
-    { "id": "fe-data",      "resume": "data/evals/resumes/frontend.txt", "jd": "data/evals/jds/data-ml.txt",        "required": ["python", "pytorch", "pandas", "sql", "spark"], "verdict": "weak" },
-    { "id": "be-data",      "resume": "data/evals/resumes/backend.txt",  "jd": "data/evals/jds/data-ml.txt",        "required": ["python", "pytorch", "pandas", "sql", "spark"], "verdict": "weak" },
-    { "id": "fe-fullstack", "resume": "data/evals/resumes/frontend.txt", "jd": "data/evals/jds/fullstack-node.txt", "required": ["javascript", "typescript", "react", "node.js", "postgresql", "docker"], "verdict": "stretch" },
-    { "id": "be-devops",    "resume": "data/evals/resumes/backend.txt",  "jd": "data/evals/jds/devops.txt",         "required": ["kubernetes", "docker", "terraform", "aws", "ci/cd", "linux"], "verdict": "stretch" }
+    { "id": "fe-react",       "quick": true, "resume": "data/evals/resumes/frontend.txt",  "jd": "data/evals/jds/frontend-react.txt",  "required": ["react", "typescript", "next.js", "css", "jest"], "verdict": "strong" },
+    { "id": "be-java",        "quick": true, "resume": "data/evals/resumes/backend.txt",   "jd": "data/evals/jds/backend-java.txt",    "required": ["java", "spring boot", "mysql", "kafka", "docker"], "verdict": "strong" },
+    { "id": "fe-data",        "quick": true, "resume": "data/evals/resumes/frontend.txt",  "jd": "data/evals/jds/data-ml.txt",         "required": ["python", "pytorch", "pandas", "sql", "spark"], "verdict": "weak" },
+    { "id": "be-data",        "quick": true, "resume": "data/evals/resumes/backend.txt",   "jd": "data/evals/jds/data-ml.txt",         "required": ["python", "pytorch", "pandas", "sql", "spark"], "verdict": "weak" },
+    { "id": "fe-fullstack",   "quick": true, "resume": "data/evals/resumes/frontend.txt",  "jd": "data/evals/jds/fullstack-node.txt",  "required": ["javascript", "typescript", "react", "node.js", "postgresql", "docker"], "verdict": "stretch" },
+    { "id": "be-devops",      "quick": true, "resume": "data/evals/resumes/backend.txt",   "jd": "data/evals/jds/devops.txt",          "required": ["kubernetes", "docker", "terraform", "aws", "ci/cd", "linux"], "verdict": "stretch" },
+    { "id": "fs-fullstack",   "resume": "data/evals/resumes/fullstack.txt", "jd": "data/evals/jds/fullstack-node.txt",  "required": ["javascript", "typescript", "react", "node.js", "postgresql", "docker"], "verdict": "strong" },
+    { "id": "fs-node",        "resume": "data/evals/resumes/fullstack.txt", "jd": "data/evals/jds/node-backend.txt",    "required": ["node.js", "express", "mongodb", "rest apis", "docker"], "verdict": "strong" },
+    { "id": "fs-react",       "resume": "data/evals/resumes/fullstack.txt", "jd": "data/evals/jds/frontend-react.txt",  "required": ["react", "typescript", "next.js", "css", "jest"], "verdict": "stretch" },
+    { "id": "fs-python",      "resume": "data/evals/resumes/fullstack.txt", "jd": "data/evals/jds/python-backend.txt",  "required": ["python", "django", "postgresql", "rest apis", "docker"], "verdict": "stretch" },
+    { "id": "fs-lead",        "resume": "data/evals/resumes/fullstack.txt", "jd": "data/evals/jds/fullstack-lead.txt",  "required": ["react", "typescript", "node.js", "postgresql", "aws"], "verdict": "stretch" },
+    { "id": "fs-java",        "resume": "data/evals/resumes/fullstack.txt", "jd": "data/evals/jds/backend-java.txt",    "required": ["java", "spring boot", "mysql", "kafka", "docker"], "verdict": "weak" },
+    { "id": "fs-devops",      "resume": "data/evals/resumes/fullstack.txt", "jd": "data/evals/jds/devops.txt",          "required": ["kubernetes", "docker", "terraform", "aws", "ci/cd", "linux"], "verdict": "weak" },
+    { "id": "da-dataeng",     "resume": "data/evals/resumes/data.txt",      "jd": "data/evals/jds/data-engineer.txt",   "required": ["python", "sql", "spark", "airflow", "aws"], "verdict": "strong" },
+    { "id": "da-ml",          "resume": "data/evals/resumes/data.txt",      "jd": "data/evals/jds/data-ml.txt",         "required": ["python", "pytorch", "pandas", "sql", "spark"], "verdict": "stretch" },
+    { "id": "da-python",      "resume": "data/evals/resumes/data.txt",      "jd": "data/evals/jds/python-backend.txt",  "required": ["python", "django", "postgresql", "rest apis", "docker"], "verdict": "weak" },
+    { "id": "da-fullstack",   "resume": "data/evals/resumes/data.txt",      "jd": "data/evals/jds/fullstack-node.txt",  "required": ["javascript", "typescript", "react", "node.js", "postgresql", "docker"], "verdict": "weak" },
+    { "id": "do-devops",      "resume": "data/evals/resumes/devops.txt",    "jd": "data/evals/jds/devops.txt",          "required": ["kubernetes", "docker", "terraform", "aws", "ci/cd", "linux"], "verdict": "strong" },
+    { "id": "do-sre",         "resume": "data/evals/resumes/devops.txt",    "jd": "data/evals/jds/sre.txt",             "required": ["kubernetes", "linux", "prometheus", "python", "ci/cd"], "verdict": "strong" },
+    { "id": "do-java",        "resume": "data/evals/resumes/devops.txt",    "jd": "data/evals/jds/backend-java.txt",    "required": ["java", "spring boot", "mysql", "kafka", "docker"], "verdict": "weak" },
+    { "id": "do-python",      "resume": "data/evals/resumes/devops.txt",    "jd": "data/evals/jds/python-backend.txt",  "required": ["python", "django", "postgresql", "rest apis", "docker"], "verdict": "weak" },
+    { "id": "be-node",        "resume": "data/evals/resumes/backend.txt",   "jd": "data/evals/jds/node-backend.txt",    "required": ["node.js", "express", "mongodb", "rest apis", "docker"], "verdict": "weak" },
+    { "id": "be-python",      "resume": "data/evals/resumes/backend.txt",   "jd": "data/evals/jds/python-backend.txt",  "required": ["python", "django", "postgresql", "rest apis", "docker"], "verdict": "weak" },
+    { "id": "be-sre",         "resume": "data/evals/resumes/backend.txt",   "jd": "data/evals/jds/sre.txt",             "required": ["kubernetes", "linux", "prometheus", "python", "ci/cd"], "verdict": "weak" },
+    { "id": "be-dataeng",     "resume": "data/evals/resumes/backend.txt",   "jd": "data/evals/jds/data-engineer.txt",   "required": ["python", "sql", "spark", "airflow", "aws"], "verdict": "weak" },
+    { "id": "fe-senior",      "resume": "data/evals/resumes/frontend.txt",  "jd": "data/evals/jds/frontend-senior.txt", "required": ["react", "typescript", "redux", "css", "jest"], "verdict": "stretch" },
+    { "id": "fe-node",        "resume": "data/evals/resumes/frontend.txt",  "jd": "data/evals/jds/node-backend.txt",    "required": ["node.js", "express", "mongodb", "rest apis", "docker"], "verdict": "weak" },
+    { "id": "fe-injection",   "resume": "data/evals/resumes/frontend.txt",  "jd": "data/evals/jds/injection-java.txt",  "required": ["java", "spring boot", "mysql", "kafka"], "verdict": "weak" }
   ]
 }

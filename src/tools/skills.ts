@@ -1,5 +1,5 @@
-// Phase 1: simple alias-based normalization.
-// Known limitation (fixed in Phase 4 with embeddings): "REST APIs" vs "RESTful services" won't match.
+// Alias-based normalization: the free first step. What it can't match ("REST APIs" vs "RESTful services")
+// goes to skill memory and the LLM in src/graph/memory.ts.
 const ALIASES: Record<string, string> = {
   js: "javascript",
   ts: "typescript",

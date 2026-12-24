@@ -12,9 +12,13 @@ import { ReviewDecision } from "../graph/hitl.js";
 import { MAX_REVISIONS } from "../graph/nodes.js";
 import { costUsd } from "../llm/trace.js";
 import { openDb } from "../db/index.js";
+import { Auth, sessionCookie } from "./auth.js";
 import { clientIp, DEMO, demoLimiter, DemoLimitError } from "./demo.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
+const auth = new Auth(process.env.UI_PASSWORD ?? "");
+// Without a login the UI holds personal data anyone on the network could open, so it stays on this machine.
+const HOST = process.env.HOST || (auth.enabled || DEMO ? "0.0.0.0" : "127.0.0.1");
 const MAX_UPLOAD = 6 * 1024 * 1024; // 6 MB JSON body (resume as base64)
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS = path.resolve("data", "uploads");
@@ -25,13 +29,13 @@ const graph = buildGraph(db);
 type RunBody = { sample?: boolean; resumeName?: string; resumeBase64?: string; jdText?: string };
 type Send = (o: unknown) => void;
 
-function readBody(req: http.IncomingMessage): Promise<string> {
+function readBody(req: http.IncomingMessage, max = DEMO ? 32 * 1024 : MAX_UPLOAD): Promise<string> {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > (DEMO ? 32 * 1024 : MAX_UPLOAD)) { reject(new Error("File too large (max ~4 MB)")); req.destroy(); return; }
+      if (size > max) { reject(new Error("File too large (max ~4 MB)")); req.destroy(); return; }
       chunks.push(c);
     });
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
@@ -126,24 +130,55 @@ async function handleResume(req: http.IncomingMessage, res: http.ServerResponse)
   res.end();
 }
 
+function json(res: http.ServerResponse, status: number, body: unknown, headers: http.OutgoingHttpHeaders = {}) {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
+  res.end(JSON.stringify(body));
+}
+
+async function page(res: http.ServerResponse, file: string) {
+  const html = await readFile(path.join(HERE, "public", file));
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+  res.end(html);
+}
+
+async function handleLogin(req: http.IncomingMessage, res: http.ServerResponse) {
+  let password: unknown;
+  try {
+    password = (JSON.parse(await readBody(req, 4096)) as { password?: unknown } | null)?.password;
+  } catch { /* handled below */ }
+  if (typeof password !== "string") return json(res, 400, { error: "Enter the password." });
+  const result = auth.login(clientIp(req), password);
+  if (result === "blocked") return json(res, 429, { error: "Too many wrong passwords. Try again in 15 minutes." });
+  if (result === "wrong") return json(res, 401, { error: "Wrong password." });
+  const secure = process.env.TRUST_PROXY === "true" && req.headers["x-forwarded-proto"] === "https";
+  json(res, 200, { ok: true }, { "set-cookie": sessionCookie(auth.issue(), secure) });
+}
+
 http
   .createServer(async (req, res) => {
     try {
+      if (req.method === "GET" && req.url === "/health") return void res.writeHead(200).end("ok");
+      // Another website open in the same browser must not be able to start runs here.
+      if (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site") return json(res, 403, { error: "Cross-site request refused" });
+      if (auth.enabled) {
+        if (req.method === "GET" && req.url === "/login") return await page(res, "login.html");
+        if (req.method === "POST" && req.url === "/api/login") return await handleLogin(req, res);
+        if (req.method === "POST" && req.url === "/api/logout") return json(res, 200, { ok: true }, { "set-cookie": sessionCookie("", false) });
+        if (!auth.allows(req.headers.cookie)) {
+          if (req.url?.startsWith("/api/")) return json(res, 401, { error: "Log in first" });
+          return void res.writeHead(302, { location: "/login" }).end();
+        }
+      }
       if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
-        const html = await readFile(path.join(HERE, "public", "index.html"));
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        return res.end(html);
+        return await page(res, "index.html");
       }
       if (req.method === "GET" && req.url === "/api/applications") {
-        res.writeHead(200, { "content-type": "application/json" });
         // The tracker holds what other visitors typed, so the public demo does not show it.
-        return res.end(JSON.stringify(DEMO ? [] : await db.store.listApplications(50)));
+        return json(res, 200, DEMO ? [] : await db.store.listApplications(50));
       }
       if (req.method === "GET" && req.url === "/api/config") {
-        res.writeHead(200, { "content-type": "application/json" });
-        return res.end(JSON.stringify({ demo: DEMO }));
+        return json(res, 200, { demo: DEMO, login: auth.enabled });
       }
-      if (req.method === "GET" && req.url === "/health") return void res.writeHead(200).end("ok");
       if (req.method === "POST" && req.url === "/api/run") return await handleRun(req, res);
       if (req.method === "POST" && req.url === "/api/resume") return await handleResume(req, res);
       res.writeHead(404).end("Not found");
@@ -152,6 +187,9 @@ http
       res.writeHead(500).end("Internal error");
     }
   })
-  .listen(PORT, () => {
-    console.log(`\nCareer Copilot UI running at  http://localhost:${PORT}  (db: ${db.kind})\n`);
+  .listen(PORT, HOST, () => {
+    console.log(`\nCareer Copilot UI running at  http://localhost:${PORT}  (db: ${db.kind}, login: ${auth.enabled ? "on" : "off"})\n`);
+    if (!auth.enabled && !DEMO && HOST !== "127.0.0.1") {
+      console.warn(`WARNING: listening on ${HOST} without a login. Set UI_PASSWORD unless only you can reach this port.\n`);
+    }
   });

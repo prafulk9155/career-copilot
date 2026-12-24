@@ -96,6 +96,7 @@
 </head>
 <body>
 <header>
+  <button class="link" id="logout" style="float:right" hidden>Log out</button>
   <h1>Career Copilot: watch the agent work, step by step</h1>
   <p id="intro">Upload a resume and paste a job description. Each step of the agent runs live, with an explanation of what it does.</p>
 </header>
@@ -141,7 +142,7 @@
 
       <div class="step waiting" id="s-score_fit">
         <div class="step-head"><span class="num">3</span><span class="step-title">Scorer: calculate fit</span><span class="badge b-code">Code</span><span class="status">waiting</span></div>
-        <p class="explain">No LLM here. Deterministic code compares the two skill lists: required skills are worth 80 points, nice-to-have 20, minus a penalty for missing years of experience. The same input always gives the same score.</p>
+        <p class="explain">No LLM here. Deterministic code compares the two skill lists: required skills are worth 85 points, nice-to-have 15, minus a penalty for missing years of experience. The same input always gives the same score.</p>
         <div class="out"></div>
       </div>
       <div class="arrow">↓</div>
@@ -398,6 +399,7 @@ async function post(url, body) {
   $("#run").disabled = $("#sample").disabled = true;
   try {
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (res.status === 401) { location.assign("/login"); return; }
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
@@ -450,8 +452,11 @@ loadApps();
 $("#run").addEventListener("click", () => run(false));
 $("#sample").addEventListener("click", () => run(true));
 
+$("#logout").addEventListener("click", async () => { await fetch("/api/logout", { method: "POST" }); location.assign("/login"); });
+
 // Public demo: sample input only (see src/server/demo.ts).
-fetch("/api/config").then((r) => r.json()).then(({ demo }) => {
+fetch("/api/config").then((r) => r.json()).then(({ demo, login }) => {
+  $("#logout").hidden = !login;
   if (!demo) return;
   $("#own-input").hidden = true;
   $("#sample").className = "primary";

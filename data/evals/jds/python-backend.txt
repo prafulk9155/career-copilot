@@ -1,0 +1,7 @@
+Backend Engineer (Python) — Bluefern Health, Remote India
+
+You will join a team of five that owns our patient scheduling service. Day to day you write Python and Django, model
+data in PostgreSQL, and expose REST APIs to our mobile team. Everything ships in Docker. We expect 3+ years of
+backend work.
+
+Nice to have: Redis, AWS.

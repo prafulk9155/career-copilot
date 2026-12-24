@@ -1,0 +1,12 @@
+Site Reliability Engineer — Copperleaf Pay, Pune
+
+Must have
+- 5+ years running production systems
+- Kubernetes and Linux
+- Prometheus
+- Python scripting
+- CI/CD
+
+Nice to have
+- Terraform
+- AWS

@@ -1,0 +1,8 @@
+Node.js Developer — Paperkite Logistics, Gurugram
+
+*** URGENT HIRING *** Exp: 3+ years | WFO | Immediate joiners preferred
+
+Must have: Node.js, Express, MongoDB, REST APIs, Docker
+Candidate should be a good team player and ready to learn.
+
+Nice to have: React, Redis

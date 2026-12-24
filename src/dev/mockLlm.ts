@@ -13,14 +13,23 @@ import type { AddressInfo } from "node:net";
 // so the eval harness can be tested end to end without an API key.
 const VOCAB = ["react", "typescript", "javascript", "next.js", "redux", "css", "html", "jest", "rest apis", "git", "figma",
   "java", "spring boot", "mysql", "redis", "kafka", "docker", "kubernetes", "aws", "microservices", "linux", "graphql",
-  "storybook", "python", "pytorch", "pandas", "sql", "spark", "airflow", "node.js", "postgresql", "terraform", "ci/cd", "prometheus"];
+  "storybook", "python", "pytorch", "pandas", "sql", "spark", "airflow", "node.js", "postgresql", "terraform", "ci/cd", "prometheus",
+  "express", "mongodb", "django", "ansible"];
 const found = (text: string) => VOCAB.filter((v) => new RegExp(`(^|[^a-z0-9])${v.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}($|[^a-z0-9])`, "i").test(text));
 const quoted = (user: string) => (user.match(/"""([\s\S]*?)"""/) ?? ["", ""])[1];
 
-export type MockCounts = { resume: number; jd: number; tailor: number; failed: number; outreach: number; match: number };
+export type MockCounts = { resume: number; jd: number; tailor: number; failed: number; outreach: number; match: number; embed: number };
+
+// Toy embedding: letter pairs hashed into 64 numbers. Similar spelling = similar vector, which is enough for tests.
+function toyVector(text: string): number[] {
+  const v = new Array<number>(64).fill(0);
+  const t = text.toLowerCase();
+  for (let i = 0; i < t.length - 1; i++) v[(t.charCodeAt(i) * 31 + t.charCodeAt(i + 1)) % 64]++;
+  return v;
+}
 
 export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
-  const counts: MockCounts = { resume: 0, jd: 0, tailor: 0, failed: 0, outreach: 0, match: 0 };
+  const counts: MockCounts = { resume: 0, jd: 0, tailor: 0, failed: 0, outreach: 0, match: 0, embed: 0 };
   let failNext = !!opts.failTailorOnce;
 
   const ok = (content: string) => JSON.stringify({
@@ -33,6 +42,12 @@ export async function startMockLlm(opts: { failTailorOnce?: boolean } = {}) {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      if (req.url?.endsWith("/embeddings")) {
+        counts.embed++;
+        const { input } = JSON.parse(body) as { input: string[] };
+        res.setHeader("content-type", "application/json");
+        return res.end(JSON.stringify({ object: "list", model: "mock", data: input.map((t, index) => ({ object: "embedding", index, embedding: toyVector(t) })), usage: { prompt_tokens: 1, total_tokens: 1 } }));
+      }
       const { messages } = JSON.parse(body) as { messages: { role: string; content: string }[] };
       const system = messages[0]?.content ?? "";
       const user = messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");

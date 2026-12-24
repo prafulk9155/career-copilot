@@ -9,13 +9,13 @@ import { hasSkill, normSkill } from "../tools/skills.js";
 import { costUsd } from "../llm/trace.js";
 import { MODEL } from "../llm/client.js";
 import { judge, type JudgeScore } from "./judge.js";
+import { loadCases } from "./cases.js";
+import type { FitFeatures } from "../tools/scoreFit.js";
 
-type Case = { id: string; resume: string; jd: string; required: string[]; verdict: "strong" | "stretch" | "weak" };
-type Gates = { jdRecall: number; verdictAccuracy: number; criticPassRate: number; maxInventedClaims: number };
 type CaseResult = {
   id: string; recall: number; precision: number; expectedVerdict: string; verdict: string; verdictOk: boolean;
   score: number; drafted: boolean; criticPass: boolean | null; attempts: number; inventedClaims: number;
-  judge: JudgeScore | null; llmCalls: number; tokens: number; latencyMs: number; costUsd: number; error?: string;
+  features?: FitFeatures; judge: JudgeScore | null; llmCalls: number; tokens: number; latencyMs: number; costUsd: number; error?: string;
 };
 
 const RESULTS_DIR = "evals/results";
@@ -23,8 +23,11 @@ const covers = (a: string, b: string) => hasSkill(new Set([normSkill(a)]), b) ||
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-const { cases, gates } = JSON.parse(await readFile("data/evals/cases.json", "utf8")) as { cases: Case[]; gates: Gates };
+const { cases: allCases, gates } = await loadCases();
 const only = process.argv.includes("--case") ? process.argv[process.argv.indexOf("--case") + 1] : null;
+const quick = process.argv.includes("--quick"); // a small subset, to stay inside free-tier rate limits
+const cases = allCases.filter((x) => (only ? x.id === only : !quick || x.quick));
+if (!cases.length) throw new Error(`No eval case matches ${only ? `"${only}"` : "--quick"}`);
 const noJudge = process.argv.includes("--no-judge");
 
 const db = await openDb();
@@ -32,9 +35,9 @@ const graph = buildGraph(db);
 const runId = new Date().toISOString().replace(/[:.]/g, "-");
 const results: CaseResult[] = [];
 
-console.log(`\nEval run ${runId} | model ${MODEL} | ${only ? `case ${only}` : `${cases.length} cases`} | db ${db.kind}\n`);
+console.log(`\nEval run ${runId} | model ${MODEL} | ${only ? `case ${only}` : `${cases.length} cases${quick ? " (quick)" : ""}`} | db ${db.kind}\n`);
 
-for (const c of cases.filter((x) => !only || x.id === only)) {
+for (const c of cases) {
   const threadId = `eval-${runId}-${c.id}`;
   const t0 = Date.now();
   try {
@@ -58,19 +61,19 @@ for (const c of cases.filter((x) => !only || x.id === only)) {
     const st = await db.store.runStats(threadId);
     results.push({
       id: c.id, recall, precision, expectedVerdict: c.verdict, verdict, verdictOk: verdict === c.verdict, score: s.fit!.score,
-      drafted: !!s.draft, criticPass: s.draft ? !!s.critique?.ok : null, attempts: s.attempts, inventedClaims, judge: j,
+      features: s.fit!.features, drafted: !!s.draft, criticPass: s.draft ? !!s.critique?.ok : null, attempts: s.attempts, inventedClaims, judge: j,
       llmCalls: st.calls, tokens: st.promptTokens + st.completionTokens, latencyMs: Date.now() - t0,
       costUsd: costUsd(st.promptTokens, st.completionTokens),
     });
     const r = results.at(-1)!;
-    console.log(`  ${r.verdictOk ? "✓" : "✗"} ${c.id.padEnd(13)} score ${String(r.score).padStart(3)} ${r.verdict.padEnd(7)} (want ${c.verdict.padEnd(7)}) recall ${pct(recall).padStart(4)} ` +
+    console.log(`  ${r.verdictOk ? "✓" : "✗"} ${c.id.padEnd(16)} score ${String(r.score).padStart(3)} ${r.verdict.padEnd(7)} (want ${c.verdict.padEnd(7)}) recall ${pct(recall).padStart(4)} ` +
       `critic ${r.criticPass === null ? "  -" : r.criticPass ? "ok " : "FAIL"} judge ${j ? `${j.relevance}/${j.specificity}/${j.honesty}` : "-"} ` +
       `${r.llmCalls} calls ${r.tokens} tok ${(r.latencyMs / 1000).toFixed(1)}s`);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     results.push({ id: c.id, recall: 0, precision: 0, expectedVerdict: c.verdict, verdict: "error", verdictOk: false, score: 0, drafted: false,
       criticPass: null, attempts: 0, inventedClaims: 0, judge: null, llmCalls: 0, tokens: 0, latencyMs: Date.now() - t0, costUsd: 0, error: msg });
-    console.log(`  ✗ ${c.id.padEnd(13)} ERROR ${msg.slice(0, 120)}`);
+    console.log(`  ✗ ${c.id.padEnd(16)} ERROR ${msg.slice(0, 120)}`);
   }
 }
 
@@ -96,8 +99,14 @@ const summary = {
 
 // ---------- compare with the previous run (regression check) ----------
 await mkdir(RESULTS_DIR, { recursive: true });
-const previous = (await readdir(RESULTS_DIR)).filter((f) => f.endsWith(".json")).sort().at(-1);
-const prev = previous ? (JSON.parse(await readFile(path.join(RESULTS_DIR, previous), "utf8")).summary as typeof summary) : null;
+// Only a run of the same cases on the same model is a fair comparison.
+const sameRun = (r: { summary: typeof summary; results: CaseResult[] }) =>
+  r.summary.model === MODEL && r.results.map((x) => x.id).join() === results.map((x) => x.id).join();
+let prev: typeof summary | null = null;
+for (const f of (await readdir(RESULTS_DIR)).filter((x) => x.endsWith(".json")).sort().reverse()) {
+  const old = JSON.parse(await readFile(path.join(RESULTS_DIR, f), "utf8"));
+  if (sameRun(old)) { prev = old.summary; break; }
+}
 const delta = (k: keyof typeof summary) => {
   if (!prev || typeof summary[k] !== "number" || typeof prev[k] !== "number") return "";
   const d = (summary[k] as number) - (prev[k] as number);
