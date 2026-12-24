@@ -1,0 +1,12 @@
+SYNTHETIC EVAL RESUME — Full Stack Developer, 4 years
+
+Skills: JavaScript, TypeScript, React, Node.js, Express, PostgreSQL, MongoDB, Docker, AWS, REST APIs, Jest, Git
+
+Experience
+Full Stack Developer, Harborline Tech (2022 - present)
+Built order-management screens in React and TypeScript used by 35 warehouse teams.
+Designed Node.js and Express services with PostgreSQL, serving 1.2 million requests per day.
+Packaged services with Docker and deployed them to AWS.
+
+Web Developer, Cobalt Apps (2021 - 2022)
+Built REST APIs in Node.js on MongoDB and covered them with Jest tests.

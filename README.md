@@ -114,6 +114,9 @@ Remote MySQL? Set `MYSQL_SSL=true` (see "MySQL 8 login" below).
 | `npm run traces` / `traces -- <run id>` | LLM calls, tokens, latency and cost per run / per node |
 | `npm run eval` | Run the eval set against the real LLM, compare with the last run, enforce gates |
 | `npm run mcp` | Start the MCP server (stdio) |
+| `npm run eval -- --quick` / `-- --case fe-react` | A 6-case subset / one case (easier on free-tier rate limits) |
+| `npm run eval:add -- --id … --resume … --jd … --required "a,b" --verdict stretch` | Add one of your own real jobs as a labeled case (never committed) |
+| `npm run eval:calibrate` | Suggest scoring settings from the last eval run (no LLM call) |
 | `npm test`, `test:mcp`, `eval:mock` | Tests that need no API key (also run in CI) |
 
 ---
@@ -144,6 +147,9 @@ prepares a Gmail compose link.
   The LLM answer is validated (it may only pick skills that exist on both sides) and stored, positive and negative,
   so the next run needs no call.
 - **Preferences:** threshold and blocked companies, read at the start of every run.
+- **Embeddings (optional):** with `EMBED_MODEL` set, the LLM compares a JD skill with the 8 closest resume skills
+  instead of all of them, and evidence retrieval also finds lines that describe a skill without naming it. They only
+  rank candidates; the LLM still decides, because "mysql" and "postgresql" sit close together in vector space.
 - **Grounding:** the Writer gets the real resume lines for the matched skills; the Critic rejects any number that
   is not in the resume.
 
@@ -152,7 +158,15 @@ prepares a Gmail compose link.
 are tagged without passing context around. `npm run eval` runs labeled cases (`data/evals/cases.json`) and reports:
 JD must-have recall/precision vs gold labels, verdict accuracy vs a human label, critic pass rate, unsupported
 claims shipped (gate: 0), LLM-judge scores (relevance / specificity / honesty), tokens, latency and cost. It diffs
-against the previous run and exits 1 if a gate fails.
+against the previous run of the same cases and model, and exits 1 if a gate fails.
+
+The 28 public cases are synthetic, with a written label guide. Your own cases (`npm run eval:add`) go to
+`data/evals/private/`, which Git and Docker ignore. Label a job before you look at the agent's score.
+
+**Calibration:** the scoring weights and cut-offs (`SCORING` in `src/tools/scoreFit.ts`) come from
+`npm run eval:calibrate`, a coarse grid search against the labels. On the 28 cases the verdict accuracy went from 82% to
+93%, and 93% with leave-one-out. This was measured with the mock LLM, so it tests the scoring and not the extraction,
+and the labels are synthetic: treat it as a starting point and calibrate again with your own jobs.
 
 ### Phase 6: MCP server, Docker, CI
 **MCP tools:** `evaluate_job` (runs until the approval pause and returns the draft), `approve_outreach` (only after
@@ -176,8 +190,12 @@ The server switches to the project folder itself, so `.env` and `data/` are foun
 ```bash
 docker compose up -d --build        # UI on http://localhost:3000
 ```
-The UI port is bound to `127.0.0.1` because the UI has no login; on a server use an SSH tunnel
-(`ssh -L 3000:localhost:3000 user@server`) or a reverse proxy with authentication.
+The UI port is bound to `127.0.0.1`. On a server, use an SSH tunnel (`ssh -L 3000:localhost:3000 user@server`), or
+set `UI_PASSWORD` and put an HTTPS reverse proxy in front.
+
+**Login:** `UI_PASSWORD` protects every page and API with one shared password (signed, HttpOnly session cookie, 7 days;
+5 wrong passwords block an address for 15 minutes). Without it, `npm run ui` only listens on this computer. Behind a
+proxy set `TRUST_PROXY=true`, so the lockout sees the visitor's address and the cookie is marked `Secure`.
 
 **CI** (`.github/workflows/ci.yml`): typecheck, unit + e2e (SQLite), e2e on a MySQL 8 service, MCP stdio test, and
 the eval harness with gates, all with a mock LLM, so CI needs no API key.
@@ -195,6 +213,10 @@ the eval harness with gates, all with a mock LLM, so CI needs no API key.
 | `FIT_THRESHOLD`, `MAX_REVISIONS` | `60`, `2` | Defaults; `npm run prefs` overrides the threshold |
 | `LLM_PRICE_IN_PER_M`, `LLM_PRICE_OUT_PER_M` | `0` | Cost estimate per 1M tokens |
 | `JUDGE_MODEL` | `LLM_MODEL` | Model for the eval judge |
+| `UI_PASSWORD` | empty → no login, localhost only | Password for the web UI |
+| `HOST` | `127.0.0.1`, or all interfaces with a login | Listen address of the web UI |
+| `TRUST_PROXY` | `false` | Set to `true` behind one reverse proxy |
+| `EMBED_MODEL`, `EMBED_BASE_URL`, `EMBED_API_KEY` | empty → off | Optional OpenAI-compatible embeddings, e.g. Ollama with `nomic-embed-text` |
 
 **MySQL 8 login (`caching_sha2_password`):** without TLS, the client must fetch the server's RSA key on first login.
 That is allowed automatically only for `localhost` (no network hop). For a remote server use `MYSQL_SSL=true`.
@@ -210,14 +232,15 @@ Don't switch users to `mysql_native_password`: it is the weaker, deprecated meth
 - the graph pauses for approval; approve / edit / reject / invalid decisions behave correctly,
 - skill memory is learned once and reused (no second LLM call),
 - blocked companies are skipped, every LLM call is traced with its node,
-- the MCP server works over real stdio.
+- the MCP server works over real stdio,
+- the login protects every page and API, and embeddings fall back to word matching when the endpoint is down.
 
 ## Known limitations / next steps
-- Skill matching is lexical + learned memory; embeddings would generalise further.
-- The eval set is small (6 cases) and synthetic; real numbers need real JDs and labels.
-- The UI has no authentication (bound to localhost on purpose).
-- The eval already shows one calibration gap: a 50%-match full-stack job scores "weak" where a recruiter would say
-  "stretch". That is a scoring-weights question to tune with more labeled data, not something to hide.
+- The public eval cases are synthetic; real numbers need your own JDs and labels (`npm run eval:add`).
+- Two of the 28 cases still disagree with the label. `fe-fullstack` (half the must-haves, one year short) scores "weak"
+  instead of "stretch", and lowering the cut-off for it would break other cases. `da-ml` scores "strong" although the one
+  missing skill, PyTorch, is the core of the job: the score treats all must-haves as equally important.
+- The login is one shared password. Several users would need accounts and a `user_id` on every table.
 
 All sample resumes and job descriptions in `data/` are synthetic.
 

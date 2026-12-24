@@ -1,0 +1,13 @@
+Lead Full Stack Engineer — Orchard Finance, Mumbai
+
+You will lead a team of six and own the architecture.
+
+Must have
+- 8+ years of full stack development, including 2 leading a team
+- React and TypeScript
+- Node.js
+- PostgreSQL
+- AWS
+
+Nice to have
+- Kubernetes

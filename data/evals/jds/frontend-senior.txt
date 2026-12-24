@@ -1,0 +1,11 @@
+Senior Frontend Engineer — Marigold Travel, Delhi
+
+Must have
+- 6+ years of frontend development
+- React and TypeScript
+- Redux
+- CSS
+- Jest
+
+Nice to have
+- Storybook

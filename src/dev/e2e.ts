@@ -63,7 +63,7 @@ assert.equal(mock.counts.resume, 1, "resume NOT re-parsed after resume (saved to
 assert.equal(mock.counts.jd, 1, "JD NOT re-analysed after resume");
 console.log("✓ resumed from checkpoint without redoing finished nodes");
 
-assert.equal(s.fit!.score, 75); // 7/8 required (sql via learned "mysql") + 2/4 nice - 5
+assert.equal(s.fit!.score, 77); // 7/8 required (sql via learned "mysql") + 2/4 nice - 5
 assert.deepEqual(s.equivalences, [{ jdSkill: "sql", resumeSkill: "mysql", source: "llm" }]);
 assert.equal(mock.counts.match, 1);
 assert.ok(s.evidence.length > 0, "writer got real resume lines");

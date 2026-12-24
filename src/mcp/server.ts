@@ -17,7 +17,7 @@ import type { State } from "../graph/state.js";
 
 const db = await openDb();
 const graph = buildGraph(db);
-const server = new McpServer({ name: "career-copilot", version: "0.7.0" });
+const server = new McpServer({ name: "career-copilot", version: "0.8.0" });
 
 const text = (o: unknown) => ({ content: [{ type: "text" as const, text: typeof o === "string" ? o : JSON.stringify(o, null, 2) }] });
 const fail = (msg: string) => ({ ...text(`Error: ${msg}`), isError: true });

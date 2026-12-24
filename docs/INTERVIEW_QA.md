@@ -235,8 +235,8 @@ critic rejects any number in the draft that doesn't appear in the resume (an inv
 
 **47. Why lexical retrieval instead of embeddings for evidence?**
 For one resume (tens of lines) and exact skill names, whole-word matching is free, deterministic and good enough.
-Embeddings add cost and infrastructure. They'd be worth it for large corpora or fuzzy semantic queries. Choose the
-simplest thing that meets the requirement.
+Embeddings (optional, `EMBED_MODEL`) only fill the gap: a matched skill that no line names gets its closest line by
+meaning. If the endpoint is down, the agent goes on with word matching.
 
 **48. How does the UI show live progress?**
 `graph.stream(..., { streamMode: "updates" })` emits one event per finished node. The server forwards them to the
@@ -282,7 +282,9 @@ stronger `JUDGE_MODEL`, judging only *verified* drafts, and calibrating the judg
 **56. Your eval shows the "fe-fullstack" case scored "weak" but the human label is "stretch". What do you do?**
 Don't edit the label to make it pass. It's a calibration signal: a 50% must-have match with an experience gap falls
 below the "stretch" cut-off. Options: tune weights or cut-offs, add more labeled cases first so you don't overfit to
-one case, and re-run the evals to check nothing else regressed.
+one case, and re-run the evals to check nothing else regressed. I grew the set from 6 to 28 cases with a written label
+guide, then ran a coarse grid search (`npm run eval:calibrate`). Accuracy went from 82% to 93%, but this case still
+misses: a cut-off low enough for it would call weaker fits "stretch". I report that instead of tuning to one case.
 
 **57. How did you implement observability?**
 Every LLM call goes through `chat()` (`src/llm/trace.ts`), which records a span with run id, node, model, tokens,
@@ -315,7 +317,8 @@ clicks Send in Gmail. If the model misbehaves, the blast radius is a draft.
 
 **63. How do you handle secrets and DB credentials?**
 `.env` (git-ignored), `.env.example` without values, URL-encoded passwords in `MYSQL_URL`, TLS for remote MySQL
-(`MYSQL_SSL=true`). In Docker the UI is bound to 127.0.0.1 because it has no auth.
+(`MYSQL_SSL=true`). Without `UI_PASSWORD` the UI only listens on
+127.0.0.1; with it, sessions are signed with a key derived from the password (`src/server/auth.ts`).
 
 **64. Explain the MySQL 8 `caching_sha2_password` error and your fix.**
 Without TLS, the first login requires fetching the server's RSA public key. `mysql2` blocks that by default because a
@@ -374,18 +377,19 @@ calling and JSON reliability, and the eval report tells you whether the switch i
 
 **74. When would you use embeddings and a vector DB here?**
 When matching moves from short skill lists to large text: matching hundreds of JDs against a portfolio of projects,
-or semantic search over past applications. For a single resume, lexical matching plus learned memory is cheaper and
-easier to explain.
+or semantic search over past applications. For a single resume no vector DB is needed: `src/llm/embeddings.ts` ranks a
+few dozen vectors in memory. It ranks but never decides, because "mysql" and "postgresql" are close in vector space and
+treating them as equal would put a false claim on a resume.
 
 **75. How would you deploy this on a small VM (like OCI Always Free)?**
 `docker compose up -d --build` runs the app and MySQL 8.4 with a health check, a named volume and a non-root app
-user. Keep the UI on 127.0.0.1 and reach it via an SSH tunnel or a reverse proxy with auth. Back up the MySQL volume.
+user. Keep the UI on 127.0.0.1 and reach it via an SSH tunnel, or set `UI_PASSWORD` behind an HTTPS proxy. Back up the MySQL volume.
 CI already tests against MySQL 8.
 
 **76. What would you build next, and why?**
-1) More labeled eval cases from real JDs, so the scoring can be calibrated. 2) Authentication and multi-user support.
-3) A Gmail API draft (not send) behind OAuth instead of compose links. 4) OpenTelemetry export to a tracing backend.
-5) Embedding-based matching once the eval shows rules plus memory are the bottleneck.
+1) Labeled eval cases from real JDs (the public ones are synthetic), then calibrate again. 2) Core versus ordinary
+must-haves, because the score treats a missing PyTorch on an ML job like any other gap. 3) Multi-user support. 4) A
+Gmail API draft (not send) behind OAuth instead of compose links. 5) OpenTelemetry export to a tracing backend.
 
 ---
 

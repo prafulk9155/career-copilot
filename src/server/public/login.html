@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in to Career Copilot</title>
+<style>
+  :root { --bg: #f7f7f5; --card: #fff; --text: #1f1f1d; --muted: #6b6b66; --line: #8a8a83; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1e; --text: #ececea; --muted: #a3a39d; --line: #77776f; --bad: #f19a93; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  form { width: 100%; max-width: 340px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 20px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+  input, button { width: 100%; font: inherit; border-radius: 8px; padding: 10px 12px; }
+  input { border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button { margin-top: 14px; border: 0; background: var(--text); color: var(--bg); font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  #err { color: var(--bad); font-size: 14px; min-height: 1.6em; margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<form id="form">
+  <h1>Career Copilot</h1>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required autofocus>
+  <button id="go">Log in</button>
+  <p id="err" role="alert"></p>
+</form>
+<script>
+const $ = (id) => document.getElementById(id);
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("go").disabled = true;
+  $("err").textContent = "";
+  try {
+    const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: $("password").value }) });
+    if (res.ok) { location.replace("/"); return; }
+    $("err").textContent = (await res.json()).error;
+    $("password").select();
+  } catch {
+    $("err").textContent = "Could not reach the server. Try again.";
+  }
+  $("go").disabled = false;
+});
+</script>
+</body>
+</html>

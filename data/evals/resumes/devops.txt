@@ -1,0 +1,12 @@
+SYNTHETIC EVAL RESUME — DevOps Engineer, 6 years
+
+Skills: Kubernetes, Docker, Terraform, AWS, CI/CD, Linux, Prometheus, Ansible, Python, Git
+
+Experience
+DevOps Engineer, Skylark Cloud (2021 - present)
+Ran 12 Kubernetes clusters on AWS, provisioned with Terraform.
+Built CI/CD pipelines that cut release time from 3 hours to 15 minutes.
+Set up Prometheus alerts and wrote Python tools for on-call work.
+
+Systems Engineer, Ironbridge Hosting (2019 - 2021)
+Managed 200 Linux servers with Ansible and moved services to Docker.

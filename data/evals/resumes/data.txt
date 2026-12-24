@@ -1,0 +1,12 @@
+SYNTHETIC EVAL RESUME — Data Engineer, 3 years
+
+Skills: Python, Pandas, SQL, Spark, Airflow, Docker, Git
+
+Experience
+Data Engineer, Meridian Retail (2023 - present)
+Built Spark jobs in Python that process 400 GB of sales data every night.
+Scheduled 60 Airflow pipelines and added data quality checks in SQL.
+
+Data Analyst, Fernhill Research (2022 - 2023)
+Automated weekly reports with Pandas, cutting preparation time from 6 hours to 20 minutes.
+Packaged analysis tools with Docker.

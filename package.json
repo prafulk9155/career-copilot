@@ -1,6 +1,6 @@
 {
   "name": "career-copilot",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,10 @@
     "test:tools": "tsx src/tools/selftest.ts",
     "test:e2e": "tsx src/dev/e2e.ts",
     "test:demo": "tsx src/dev/demoTest.ts",
-    "test": "npm run -s test:tools && npm run -s test:demo && npm run -s test:e2e",
+    "test:auth": "tsx src/dev/authTest.ts",
+    "test:embeddings": "tsx src/dev/embeddingsTest.ts",
+    "test:evals": "tsx src/dev/calibrationTest.ts",
+    "test": "npm run -s test:tools && npm run -s test:demo && npm run -s test:auth && npm run -s test:evals && npm run -s test:embeddings && npm run -s test:e2e",
     "typecheck": "tsc --noEmit",
     "check:llm": "tsx src/dev/checkLlm.ts",
     "ui": "tsx src/server/server.ts",
@@ -20,7 +23,9 @@
     "traces": "tsx src/llm/traces.ts",
     "mcp": "tsx src/mcp/server.ts",
     "test:mcp": "tsx src/dev/mcpTest.ts",
-    "eval:mock": "tsx src/dev/evalMock.ts"
+    "eval:mock": "tsx src/dev/evalMock.ts",
+    "eval:add": "tsx src/evals/add.ts",
+    "eval:calibrate": "tsx src/evals/calibrate.ts"
   },
   "dependencies": {
     "@langchain/core": "^1.5.6",

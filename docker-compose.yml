@@ -28,8 +28,8 @@ services:
       # MySQL 8 login over the PRIVATE docker network (no internet hop), so fetching the server key is acceptable here.
       MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
     ports:
-      # Bound to localhost only: the UI has no login. On a server, reach it through an SSH tunnel
-      # (ssh -L 3000:localhost:3000 user@server) or put it behind a reverse proxy with auth.
+      # Bound to localhost only. On a server, reach it through an SSH tunnel (ssh -L 3000:localhost:3000 user@server),
+      # or set UI_PASSWORD in .env and put an HTTPS reverse proxy in front.
       - "127.0.0.1:3000:3000"
     depends_on:
       mysql:

@@ -5,3 +5,4 @@ traces/
 checkpoints.sqlite*
 /data/uploads/*
 evals/results/
+/data/evals/private/

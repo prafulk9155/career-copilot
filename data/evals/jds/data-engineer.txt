@@ -1,0 +1,12 @@
+Data Engineer — Tidewater Analytics, Bengaluru
+
+Must have
+- 3+ years building data pipelines
+- Python and SQL
+- Spark
+- Airflow
+- AWS
+
+Nice to have
+- Kafka
+- Docker

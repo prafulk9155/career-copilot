@@ -16,7 +16,7 @@ const r = scoreFit({
 });
 assert.deepEqual(r.matched, ["javascript", "react", "node.js"]);
 assert.deepEqual(r.missing, ["postgresql"]);
-assert.equal(r.score, 65); // 60 + 10 - 5
+assert.equal(r.score, 66); // 63.75 + 7.5 - 5
 console.log("score_fit OK:", r);
 
 assert.throws(() => safePath("../../etc/passwd"));
