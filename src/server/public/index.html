@@ -27,6 +27,7 @@
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
   .sticky { position: sticky; top: 16px; align-self: start; }
+  @media (max-width: 900px) { .sticky { position: static; } main > section { min-width: 0; } #apps { overflow-x: auto; } }
   label { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 14px; }
   .hint { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
   input[type=file] { width: 100%; font-size: 14px; }
@@ -91,6 +92,18 @@
   .stats { color: var(--muted); font-size: 13px; margin-top: 10px; }
   .kv { display: grid; grid-template-columns: 130px 1fr; gap: 2px 10px; font-size: 14px; }
   .kv div:nth-child(odd) { color: var(--muted); }
+  #queue { margin-bottom: 20px; }
+  .q-item { border-top: 1px solid var(--line); padding: 10px 0; }
+  .q-head { display: flex; align-items: center; gap: 10px; }
+  .q-head input { width: 18px; height: 18px; flex: none; margin: 0; }
+  .q-head button { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: 4px 0; }
+  .q-head .chip { flex: none; }
+  .q-edit { padding: 8px 0 4px 28px; }
+  .q-edit label { margin: 8px 0 4px; font-size: 13px; }
+  .q-edit input, .q-edit textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; background: var(--bg); color: var(--text); }
+  .q-edit .row { display: flex; gap: 8px; margin-top: 8px; }
+  .q-msg { font-size: 13px; padding-left: 28px; color: var(--bad); }
+  #q-status { font-size: 14px; margin: 8px 0 0; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -124,6 +137,14 @@
   </section>
 
   <section aria-label="Agent steps">
+    <div class="panel" id="queue" hidden>
+      <h3 style="margin:0;font-size:16px">Emails waiting for you (<span id="q-count">0</span>)</h3>
+      <p class="hint" id="q-hint"></p>
+      <button class="primary" id="q-approve" disabled>Save to Gmail Drafts</button>
+      <div id="q-status" aria-live="polite"></div>
+      <div id="q-list" style="margin-top:12px"></div>
+    </div>
+
     <div class="flow" id="flow">
 
       <div class="step waiting" id="s-load_inputs">
@@ -433,6 +454,7 @@ async function post(url, body) {
     $("#err").textContent = "Could not reach the server. Is `npm run ui` running in a terminal?";
   } finally {
     $("#run").disabled = $("#sample").disabled = false;
+    loadQueue();
   }
 }
 
@@ -445,6 +467,126 @@ async function loadApps() {
       : "No applications yet.";
   } catch { $("#apps").textContent = "Could not load applications."; }
 }
+
+// ---------- approval queue: read many drafts, then save them to Gmail Drafts together ----------
+let queue = { gmail: false, limit: 0, drafts: [] };
+const q = { open: null, dirty: false, selected: new Set(), messages: {} };
+
+async function queuePost(path, body) {
+  const res = await fetch("/api/queue/" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (res.status === 401) location.assign("/login");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+const canSelect = (d) => queue.gmail && Boolean(d.viewed) && Boolean(d.hr_email) && !(q.dirty && q.open === d.id);
+const queueLabel = (d) => d.status === "failed" ? "failed" : d.status === "approved" ? "approved, not saved yet" : !d.viewed ? "not read" : !d.hr_email ? "needs recruiter email" : "ready";
+
+function updateQueueButtons() {
+  for (const d of queue.drafts) {
+    const box = $(`#q-list input[data-select="${d.id}"]`);
+    box.disabled = !canSelect(d);
+    if (box.disabled) q.selected.delete(d.id);
+    box.checked = q.selected.has(d.id);
+  }
+  $("#q-approve").disabled = !q.selected.size;
+  $("#q-approve").textContent = q.selected.size ? `Save ${q.selected.size} to Gmail Drafts` : "Save to Gmail Drafts";
+}
+
+function renderQueue() {
+  $("#queue").hidden = !queue.drafts.length && !$("#q-status").textContent;
+  $("#q-count").textContent = queue.drafts.length;
+  $("#q-hint").textContent = queue.gmail
+    ? `Open and read each email, add the recruiter's address, then select the ones to save. You press Send in Gmail. Limit: ${queue.limit} a day.`
+    : "Gmail is not connected. Run `npm run gmail:auth` in a terminal, then reload this page. You can already read and edit.";
+  $("#q-list").innerHTML = queue.drafts.map((d) => {
+    const name = esc(d.job_title) + (d.company ? " @ " + esc(d.company) : "");
+    const note = q.messages[d.id] || (d.status === "failed" ? d.error : "");
+    const lock = d.status === "approved" ? "disabled" : "";
+    return `<div class="q-item" data-id="${d.id}">
+      <div class="q-head"><input type="checkbox" data-select="${d.id}" aria-label="Select ${name}">
+        <button data-open="${d.id}" aria-expanded="${q.open === d.id}"><b>${name}</b></button><span class="chip">${queueLabel(d)}</span></div>
+      ${note ? `<div class="q-msg">${esc(note)}</div>` : ""}
+      ${q.open !== d.id ? "" : `<div class="q-edit">
+        <label for="q-email">Recruiter email</label><input id="q-email" type="email" value="${esc(d.hr_email || "")}" ${lock}>
+        <label for="q-subject">Subject</label><input id="q-subject" value="${esc(d.subject)}" ${lock}>
+        <label for="q-body">Email</label><textarea id="q-body" ${lock}>${esc(d.body)}</textarea>
+        <div class="row"><button data-save="${d.id}" disabled>Save changes</button><button data-reject="${d.id}">Reject</button></div>
+      </div>`}
+    </div>`;
+  }).join("");
+  updateQueueButtons();
+}
+
+async function loadQueue() {
+  if (q.dirty) return; // never overwrite an edit that is not saved
+  try {
+    const res = await fetch("/api/queue");
+    if (!res.ok) return; // the public demo has no queue
+    queue = await res.json();
+  } catch { return; }
+  renderQueue();
+  // The run on screen may have been decided here: its own card must not ask again.
+  if ($("#approve").classList.contains("show") && !queue.drafts.some((d) => d.thread_id === currentThread)) {
+    $("#approve").classList.remove("show");
+    setStatus("human_review", "done", "decided in the list above ✓");
+  }
+}
+
+async function queueAction(work) {
+  try { await work(); } catch (e) { $("#q-status").textContent = e.message || "Could not reach the server."; }
+  await loadQueue();
+}
+
+$("#q-list").addEventListener("input", (e) => {
+  if (e.target.dataset.select) {
+    const id = Number(e.target.dataset.select);
+    if (e.target.checked) q.selected.add(id); else q.selected.delete(id);
+  } else {
+    q.dirty = true;
+    $("#q-list [data-save]").disabled = false;
+  }
+  updateQueueButtons();
+});
+
+$("#q-list").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const { open, save, reject } = b.dataset;
+  if (open) {
+    if (q.dirty) { $("#q-status").textContent = "Save your changes first."; return; }
+    q.open = q.open === Number(open) ? null : Number(open);
+    $("#q-status").textContent = "";
+    if (q.open) queueAction(() => queuePost("view", { id: q.open })); else renderQueue();
+  }
+  if (save) queueAction(async () => {
+    await queuePost("edit", { id: Number(save), hrEmail: $("#q-email").value, subject: $("#q-subject").value, body: $("#q-body").value });
+    q.dirty = false;
+    delete q.messages[save];
+    $("#q-status").textContent = "Changes saved.";
+  });
+  if (reject) queueAction(async () => {
+    await queuePost("reject", { id: Number(reject) });
+    q.dirty = false; q.open = null;
+    $("#q-status").textContent = "Rejected.";
+    loadApps();
+  });
+});
+
+$("#q-approve").addEventListener("click", () => queueAction(async () => {
+  $("#q-approve").disabled = true;
+  $("#q-status").textContent = "Saving to Gmail…";
+  const { results } = await queuePost("approve", { ids: [...q.selected] });
+  q.selected.clear();
+  q.messages = Object.fromEntries(results.filter((r) => !r.ok).map((r) => [r.id, r.message]));
+  const saved = results.filter((r) => r.ok);
+  const failed = results.length - saved.length;
+  const warnings = saved.filter((r) => r.message !== "Saved to Gmail Drafts").map((r) => " " + r.message);
+  $("#q-status").textContent = `${saved.length} saved to Gmail Drafts.${failed ? ` ${failed} not saved, see below.` : ""}${warnings.join("")}`;
+  loadApps();
+}));
+loadQueue();
 
 $("#ap-approve").addEventListener("click", () => decide("approve"));
 $("#ap-reject").addEventListener("click", () => decide("reject"));

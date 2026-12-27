@@ -28,7 +28,7 @@ jobs:
       - name: Unit + e2e tests (SQLite, mock LLM, no API key)
         run: npm test
       - name: e2e tests on MySQL 8
-        run: npm run db:setup && npm run test:queue && npm run test:e2e
+        run: npm run db:setup && npm run test:queue && npm run test:gmail && npm run test:e2e
         env:
           MYSQL_URL: mysql://root:root@127.0.0.1:3306/career_copilot
       - name: MCP server tests (stdio)

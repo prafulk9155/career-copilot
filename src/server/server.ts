@@ -6,14 +6,18 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "@langchain/langgraph";
+import { ZodError } from "zod";
 import { buildGraph } from "../graph/graph.js";
 import { runSteps } from "../graph/runner.js";
 import { ReviewDecision } from "../graph/hitl.js";
 import { MAX_REVISIONS } from "../graph/nodes.js";
 import { costUsd } from "../llm/trace.js";
 import { openDb } from "../db/index.js";
+import { dailyLimit } from "../db/emailQueue.js";
+import { Gmail } from "../google/gmail.js";
 import { Auth, sessionCookie } from "./auth.js";
 import { clientIp, DEMO, demoLimiter, DemoLimitError } from "./demo.js";
+import { approveDrafts, DraftEditBody, DraftId, DraftIds, rejectDraft } from "./emailQueue.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const auth = new Auth(process.env.UI_PASSWORD ?? "");
@@ -25,6 +29,8 @@ const UPLOADS = path.resolve("data", "uploads");
 
 const db = await openDb();
 const graph = buildGraph(db);
+const gmail = new Gmail();
+await db.emails.recoverInterrupted();
 
 type RunBody = { sample?: boolean; resumeName?: string; resumeBase64?: string; jdText?: string };
 type Send = (o: unknown) => void;
@@ -135,6 +141,29 @@ function json(res: http.ServerResponse, status: number, body: unknown, headers: 
   res.end(JSON.stringify(body));
 }
 
+// Approval queue: review many drafts, then save them to Gmail Drafts together.
+async function handleQueue(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (req.method === "GET" && req.url === "/api/queue") {
+    return json(res, 200, { gmail: gmail.configured, limit: dailyLimit(), drafts: await db.emails.listOpen() });
+  }
+  if (req.method !== "POST") return json(res, 404, { error: "Not found" });
+  try {
+    const body: unknown = JSON.parse(await readBody(req, 64 * 1024));
+    if (req.url === "/api/queue/approve") {
+      return json(res, 200, { results: await approveDrafts({ emails: db.emails, graph, gmail }, DraftIds.parse(body).ids) });
+    }
+    if (req.url === "/api/queue/edit") {
+      const { id, ...edit } = DraftEditBody.parse(body);
+      await db.emails.edit(id, edit);
+    } else if (req.url === "/api/queue/view") await db.emails.markViewed(DraftId.parse(body).id);
+    else if (req.url === "/api/queue/reject") await rejectDraft({ emails: db.emails, graph }, DraftId.parse(body).id);
+    else return json(res, 404, { error: "Not found" });
+    json(res, 200, { ok: true });
+  } catch (e) {
+    json(res, 400, { error: e instanceof ZodError ? e.issues[0].message : e instanceof Error ? e.message : String(e) });
+  }
+}
+
 async function page(res: http.ServerResponse, file: string) {
   const html = await readFile(path.join(HERE, "public", file));
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -179,6 +208,7 @@ http
       if (req.method === "GET" && req.url === "/api/config") {
         return json(res, 200, { demo: DEMO, login: auth.enabled });
       }
+      if (!DEMO && /^\/api\/queue(\/|$)/.test(req.url ?? "")) return await handleQueue(req, res);
       if (req.method === "POST" && req.url === "/api/run") return await handleRun(req, res);
       if (req.method === "POST" && req.url === "/api/resume") return await handleResume(req, res);
       res.writeHead(404).end("Not found");

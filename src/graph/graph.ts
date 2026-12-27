@@ -26,7 +26,7 @@ function traced<R>(node: string, fn: (s: State, c: LangGraphRunnableConfig) => R
     traceContext.run({ threadId: String(c.configurable?.thread_id ?? "none"), node }, () => fn(s, c));
 }
 
-export function buildGraph(db: Pick<Db, "saver" | "store">) {
+export function buildGraph(db: Pick<Db, "saver" | "store" | "emails">) {
   // Every node's output is checkpointed (MySQL by default) -> runs survive crashes,
   // and a run paused at human_review can be resumed hours later, even from another process.
   return new StateGraph(CopilotState)
@@ -36,9 +36,9 @@ export function buildGraph(db: Pick<Db, "saver" | "store">) {
     .addNode("retrieve_evidence", traced("retrieve_evidence", retrieveEvidenceNode))
     .addNode("tailor_resume", traced("tailor_resume", tailorNode))
     .addNode("critic", traced("critic", criticNode))
-    .addNode("draft_outreach", traced("draft_outreach", draftOutreachNode))
+    .addNode("draft_outreach", traced("draft_outreach", (s, c) => draftOutreachNode(s, c, db.emails)))
     .addNode("human_review", traced("human_review", humanReviewNode))
-    .addNode("save_application", traced("save_application", makeSaveApplicationNode(db.store)))
+    .addNode("save_application", traced("save_application", makeSaveApplicationNode(db.store, db.emails)))
     .addNode("build_report", traced("build_report", reportNode))
     .addEdge(START, "load_inputs")
     .addEdge("load_inputs", "match_skills")

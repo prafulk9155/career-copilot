@@ -2,16 +2,17 @@ import { createHash } from "node:crypto";
 import type { Sql } from "./sql.js";
 
 /*
-  pending --approve--> approved --claim--> sending --+--> sent
-     |                    |  ^                       |
-     +------reject--------+  +-------retry------ failed
-              v
-           rejected
+  pending --approve--> approved --claim--> saving --+--> drafted   (it is in your Gmail Drafts)
+     ^                                              |
+     +------------------- retry ---------------- failed
 
-  A draft stuck in "sending" (crash mid-send) is never retried by code: the email may already be out.
-  This file only tracks state. Nothing here sends email.
+  pending, approved and failed can also become:
+    rejected  you said no
+    manual    you approved on the run's own card or in the CLI, and use the Gmail compose link
+
+  Nothing here sends email. The last step is always you, pressing Send in Gmail.
 */
-export type DraftStatus = "pending" | "approved" | "sending" | "sent" | "failed" | "rejected";
+export type DraftStatus = "pending" | "approved" | "saving" | "drafted" | "failed" | "rejected" | "manual";
 
 export type EmailDraft = {
   id: number;
@@ -23,24 +24,28 @@ export type EmailDraft = {
   subject: string;
   body: string;
   status: DraftStatus;
-  send_key: string | null;
+  viewed: number;
+  email_key: string | null;
   attempts: number;
   error: string | null;
 };
 
 export type NewDraft = Pick<EmailDraft, "thread_id" | "job_title" | "company" | "subject" | "body">;
-export type Approval = { hrEmail: string; subject?: string; body?: string };
+export type DraftEdit = { hrEmail: string; subject: string; body: string };
+
+/** Still needs something from you. */
+const OPEN = "('pending', 'approved', 'failed')";
 
 export class DuplicateEmailError extends Error {}
 export class DraftStateError extends Error {}
 
-/** EMAIL_DAILY_LIMIT: 0 stops all sending; empty or invalid values fall back to 20. */
+/** EMAIL_DAILY_LIMIT: 0 stops new Gmail drafts; empty or invalid values fall back to 20. */
 export function dailyLimit(raw = process.env.EMAIL_DAILY_LIMIT): number {
   return raw && /^\d+$/.test(raw.trim()) ? Number(raw) : 20;
 }
 
 /** Same recruiter + same job = same email, even when it was drafted by two different runs. */
-export function sendKey(hrEmail: string, company: string | null, jobTitle: string): string {
+export function emailKey(hrEmail: string, company: string | null, jobTitle: string): string {
   const parts = [hrEmail, company ?? "", jobTitle].map((s) => s.trim().toLowerCase().replace(/\s+/g, " "));
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
@@ -64,7 +69,8 @@ export class EmailQueue {
         subject VARCHAR(500) NOT NULL,
         body TEXT NOT NULL,
         status VARCHAR(16) NOT NULL DEFAULT 'pending',
-        send_key CHAR(64) NULL UNIQUE,
+        viewed INT NOT NULL DEFAULT 0,
+        email_key CHAR(64) NULL UNIQUE,
         attempts INT NOT NULL DEFAULT 0,
         error VARCHAR(300) NULL
       )`);
@@ -92,35 +98,61 @@ export class EmailQueue {
     return (await this.sql.all<EmailDraft>(`SELECT * FROM email_drafts WHERE id = ?`, [id]))[0];
   }
 
-  async list(status: DraftStatus): Promise<EmailDraft[]> {
-    return this.sql.all<EmailDraft>(`SELECT * FROM email_drafts WHERE status = ? ORDER BY id LIMIT 200`, [status]);
+  async listOpen(): Promise<EmailDraft[]> {
+    return this.sql.all<EmailDraft>(`SELECT * FROM email_drafts WHERE status IN ${OPEN} ORDER BY id DESC LIMIT 200`);
   }
 
-  async approve(id: number, a: Approval): Promise<void> {
+  /** You opened the draft. Only viewed drafts can be approved. */
+  async markViewed(id: number): Promise<void> {
+    this.expectChange(await this.sql.run(`UPDATE email_drafts SET viewed = 1 WHERE id = ? AND status IN ${OPEN}`, [id]), id, "open");
+  }
+
+  async edit(id: number, e: DraftEdit): Promise<void> {
+    this.expectChange(await this.sql.run(
+      `UPDATE email_drafts SET hr_email = ?, subject = ?, body = ? WHERE id = ? AND status IN ('pending', 'failed')`,
+      [e.hrEmail.trim() || null, e.subject.trim(), e.body.trim(), id]), id, "edit");
+  }
+
+  async approve(id: number): Promise<void> {
     const d = await this.get(id);
     if (!d) throw new DraftStateError(`Draft #${id} not found`);
-    const hrEmail = a.hrEmail.trim();
-    if (!hrEmail) throw new Error("Recruiter email is required");
+    if (!d.viewed) throw new DraftStateError(`Open draft #${id} and read it before approving`);
+    if (!d.hr_email) throw new DraftStateError(`Draft #${id} has no recruiter email`);
     let changed: number;
     try {
+      // hr_email is compared again so that an edit made in between cannot be approved with the old key
       changed = await this.sql.run(
-        `UPDATE email_drafts SET status = 'approved', hr_email = ?, subject = ?, body = ?, send_key = ? WHERE id = ? AND status = 'pending'`,
-        [hrEmail, a.subject?.trim() || d.subject, a.body?.trim() || d.body, sendKey(hrEmail, d.company, d.job_title), id]);
+        `UPDATE email_drafts SET status = 'approved', email_key = ? WHERE id = ? AND status = 'pending' AND hr_email = ?`,
+        [emailKey(d.hr_email, d.company, d.job_title), id, d.hr_email]);
     } catch (e) {
-      if (isDuplicate(e)) throw new DuplicateEmailError(`An email to ${hrEmail} for this job is already in the queue or sent`);
+      if (isDuplicate(e)) throw new DuplicateEmailError(`An email to ${d.hr_email} for this job was already approved`);
       throw e;
     }
     this.expectChange(changed, id, "approve");
   }
 
-  /** Reject a pending draft, or cancel an approved one before it is claimed. Frees its send key. */
+  /** Reject a draft, or cancel an approved one before it is claimed. Frees its key. */
   async reject(id: number): Promise<void> {
     this.expectChange(await this.sql.run(
-      `UPDATE email_drafts SET status = 'rejected', send_key = NULL WHERE id = ? AND status IN ('pending', 'approved')`, [id]), id, "reject");
+      `UPDATE email_drafts SET status = 'rejected', email_key = NULL WHERE id = ? AND status IN ${OPEN}`, [id]), id, "reject");
+  }
+
+  /** The run was decided outside the queue. Does nothing when the queue made the decision itself. */
+  async close(threadId: string, status: "manual" | "rejected", hrEmail: string | null = null): Promise<void> {
+    const [d] = await this.sql.all<EmailDraft>(`SELECT * FROM email_drafts WHERE thread_id = ?`, [threadId]);
+    if (!d) return;
+    const update = (key: string | null) => this.sql.run(
+      `UPDATE email_drafts SET status = ?, hr_email = ?, email_key = ? WHERE id = ? AND status IN ${OPEN}`, [status, hrEmail, key, d.id]);
+    try {
+      await update(status === "manual" && hrEmail ? emailKey(hrEmail, d.company, d.job_title) : null);
+    } catch (e) {
+      if (!isDuplicate(e)) throw e;
+      await update(null); // you decided to write to them again
+    }
   }
 
   /**
-   * Take an approved draft for sending. Both steps are single conditional UPDATEs, so two workers
+   * Take an approved draft to save it in Gmail. Both steps are single conditional UPDATEs, so two workers
    * can never claim the same draft or go over the daily limit together.
    */
   async claim(id: number, limit = dailyLimit(), now = new Date()): Promise<"claimed" | "limit_reached" | "not_approved"> {
@@ -133,24 +165,31 @@ export class EmailQueue {
     }
     if (!(await this.sql.run(`UPDATE email_send_days SET used = used + 1 WHERE send_day = ? AND used < ?`, [day, limit]))) return "limit_reached";
     const claimed = await this.sql.run(
-      `UPDATE email_drafts SET status = 'sending', attempts = attempts + 1, error = NULL WHERE id = ? AND status = 'approved'`, [id]);
+      `UPDATE email_drafts SET status = 'saving', attempts = attempts + 1, error = NULL WHERE id = ? AND status = 'approved'`, [id]);
     if (claimed) return "claimed";
     await this.sql.run(`UPDATE email_send_days SET used = used - 1 WHERE send_day = ?`, [day]); // give the slot back
     return "not_approved";
   }
 
-  async markSent(id: number): Promise<void> {
-    this.expectChange(await this.sql.run(`UPDATE email_drafts SET status = 'sent' WHERE id = ? AND status = 'sending'`, [id]), id, "mark as sent");
+  async markDrafted(id: number): Promise<void> {
+    this.expectChange(await this.sql.run(`UPDATE email_drafts SET status = 'drafted' WHERE id = ? AND status = 'saving'`, [id]), id, "finish");
   }
 
-  /** Only for a definite refusal. After a timeout the email may be out, so leave the draft in "sending". */
   async markFailed(id: number, error: string): Promise<void> {
     this.expectChange(await this.sql.run(
-      `UPDATE email_drafts SET status = 'failed', error = ? WHERE id = ? AND status = 'sending'`, [error.slice(0, 300), id]), id, "mark as failed");
+      `UPDATE email_drafts SET status = 'failed', error = ? WHERE id = ? AND status = 'saving'`, [error.slice(0, 300), id]), id, "mark as failed");
   }
 
+  /** Back to pending, so the draft can be edited and must be approved again. Never automatic. */
   async retry(id: number): Promise<void> {
-    this.expectChange(await this.sql.run(`UPDATE email_drafts SET status = 'approved' WHERE id = ? AND status = 'failed'`, [id]), id, "retry");
+    this.expectChange(await this.sql.run(
+      `UPDATE email_drafts SET status = 'pending', email_key = NULL WHERE id = ? AND status = 'failed'`, [id]), id, "retry");
+  }
+
+  /** On server start: a draft still in "saving" was cut off by a crash. Only the web server claims drafts. */
+  async recoverInterrupted(): Promise<void> {
+    await this.sql.run(`UPDATE email_drafts SET status = 'failed', error = ? WHERE status = 'saving'`,
+      ["The server stopped while saving. Check your Gmail Drafts before trying again."]);
   }
 
   private expectChange(changed: number, id: number, action: string): void {

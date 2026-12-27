@@ -6,3 +6,4 @@ checkpoints.sqlite*
 data/uploads
 evals/results
 data/evals/private
+.gmail-token.json

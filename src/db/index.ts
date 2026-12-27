@@ -14,7 +14,7 @@ export type Db = {
   kind: "mysql" | "sqlite";
   saver: BaseCheckpointSaver; // LangGraph checkpoints (graph state after every node)
   store: AppStore;            // our own app tables (applications, ...)
-  emails: EmailQueue;         // recruiter emails waiting for approval (CCP-012)
+  emails: EmailQueue;         // recruiter emails waiting for approval
   sql: Sql;
   close: () => Promise<void>;
 };

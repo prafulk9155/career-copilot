@@ -93,6 +93,7 @@ Remote MySQL? Set `MYSQL_SSL=true` (see "MySQL 8 login" below).
 | Table | Purpose |
 |---|---|
 | `checkpoints`, `writes` | LangGraph state after every node (resume after crash / approval pause) |
+| `email_drafts`, `email_send_days` | Approval queue for recruiter emails, and how many Gmail drafts were made per day |
 | `applications` | Tracker: one row per evaluated job, with status and your decision |
 | `skill_matches` | Long-term memory: learned skill equivalences |
 | `preferences` | Your threshold and blocked companies |
@@ -109,6 +110,7 @@ Remote MySQL? Set `MYSQL_SSL=true` (see "MySQL 8 login" below).
 | `npm run agent -- --yes` | Auto-approve (no pause) |
 | `npm run agent -- --resume-thread <id>` | Resume a crashed or paused run |
 | `npm run agent:loop` | Phase 1 raw loop, for comparison |
+| `npm run gmail:auth` | Connect your Gmail account, for the approval queue |
 | `npm run apps` | Applications tracker |
 | `npm run prefs` / `prefs -- threshold 70` / `prefs -- block "Company"` / `prefs -- forget sql mysql` | Preferences and memory |
 | `npm run traces` / `traces -- <run id>` | LLM calls, tokens, latency and cost per run / per node |
@@ -141,6 +143,22 @@ SQLite saver; tested on MySQL-compatible MariaDB and in CI on MySQL 8).
 later from any process with `Command({ resume: decision })`. On resume the node **re-runs from the top**, so it
 contains no LLM call or side effect. The human's decision is validated with zod. The agent never sends email; it
 prepares a Gmail compose link.
+
+**Approval queue:** every paused run also appears under "Emails waiting for you" in the web UI, so twenty applications
+can be reviewed in one place. Only drafts you opened, with a recruiter email, can be selected. Approving them saves them
+to your **Gmail Drafts** and finishes their runs; you press Send in Gmail. The state machine is in `src/db/emailQueue.ts`:
+a draft is claimed with one conditional `UPDATE`, so it is never saved twice, and the same recruiter and job are refused
+even when two runs drafted them.
+
+#### Gmail Drafts
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Gmail API**.
+2. Under Google Auth Platform, choose the audience **External** and add your own address as a test user.
+3. Create an OAuth client of type **Desktop app**, and put its ID and secret in `.env` as `GMAIL_CLIENT_ID` and `GMAIL_CLIENT_SECRET`.
+4. Run `npm run gmail:auth`, open the link and give access. Restart the UI once, so it reads the new `.env`.
+
+While the app's publishing status is "Testing", Google ends the connection after 7 days. The UI then tells you to run
+`npm run gmail:auth` again; no restart is needed. Google has no drafts-only permission: `gmail.compose` also allows
+sending. This code only ever calls `drafts.create`, but keep `.gmail-token.json` as private as a password.
 
 ### Phase 4: memory and grounding
 - **Skill memory:** rules first (free), then the `skill_matches` table, then one LLM call for the unknown ones.
@@ -212,6 +230,8 @@ the eval harness with gates, all with a mock LLM, so CI needs no API key.
 | `MYSQL_SSL` | `false` | TLS for remote MySQL |
 | `FIT_THRESHOLD`, `MAX_REVISIONS` | `60`, `2` | Defaults; `npm run prefs` overrides the threshold |
 | `LLM_PRICE_IN_PER_M`, `LLM_PRICE_OUT_PER_M` | `0` | Cost estimate per 1M tokens |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | empty → off | OAuth client for Gmail Drafts |
+| `EMAIL_DAILY_LIMIT` | `20` | Most Gmail drafts created per UTC day (`0` = none) |
 | `JUDGE_MODEL` | `LLM_MODEL` | Model for the eval judge |
 | `UI_PASSWORD` | empty → no login, localhost only | Password for the web UI |
 | `HOST` | `127.0.0.1`, or all interfaces with a login | Listen address of the web UI |
@@ -232,6 +252,7 @@ Don't switch users to `mysql_native_password`: it is the weaker, deprecated meth
 - the graph pauses for approval; approve / edit / reject / invalid decisions behave correctly,
 - skill memory is learned once and reused (no second LLM call),
 - blocked companies are skipped, every LLM call is traced with its node,
+- the approval queue saves each approved email to Gmail once (against a fake Google), also after errors,
 - the MCP server works over real stdio,
 - the login protects every page and API, and embeddings fall back to word matching when the endpoint is down.
 
@@ -240,6 +261,7 @@ Don't switch users to `mysql_native_password`: it is the weaker, deprecated meth
 - Two of the 28 cases still disagree with the label. `fe-fullstack` (half the must-haves, one year short) scores "weak"
   instead of "stretch", and lowering the cut-off for it would break other cases. `da-ml` scores "strong" although the one
   missing skill, PyTorch, is the core of the job: the score treats all must-haves as equally important.
+- Gmail Drafts needs `npm run ui` on your own computer: the token file is not part of the Docker image.
 - The login is one shared password. Several users would need accounts and a `user_id` on every table.
 
 All sample resumes and job descriptions in `data/` are synthetic.
