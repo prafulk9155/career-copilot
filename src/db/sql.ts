@@ -8,7 +8,8 @@ import type BetterSqlite3 from "better-sqlite3";
  */
 export interface Sql {
   dialect: "mysql" | "sqlite";
-  run(sql: string, args?: unknown[]): Promise<void>;
+  /** Returns the number of rows the statement matched. */
+  run(sql: string, args?: unknown[]): Promise<number>;
   all<T>(sql: string, args?: unknown[]): Promise<T[]>;
 }
 
@@ -16,7 +17,8 @@ export function mysqlSql(pool: Pool): Sql {
   return {
     dialect: "mysql",
     async run(sql, args = []) {
-      await pool.query(sql, args);
+      const [result] = await pool.query(sql, args);
+      return (result as { affectedRows?: number }).affectedRows ?? 0;
     },
     async all<T>(sql: string, args: unknown[] = []) {
       const [rows] = await pool.query(sql, args);
@@ -30,7 +32,7 @@ export function sqliteSql(db: BetterSqlite3.Database): Sql {
   return {
     dialect: "sqlite",
     async run(sql, args = []) {
-      db.prepare(sql).run(...norm(args));
+      return db.prepare(sql).run(...norm(args)).changes;
     },
     async all<T>(sql: string, args: unknown[] = []) {
       return db.prepare(sql).all(...norm(args)) as T[];
